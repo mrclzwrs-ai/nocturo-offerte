@@ -89,7 +89,7 @@
     try{localStorage.setItem('zaal_geluid',aan?'1':'0');}catch(e){}label();});
   if(aan){document.addEventListener('touchstart',function(){start();label();},{once:true});document.addEventListener('click',function(){start();label();},{once:true});}
   if(window.ZAAL_POLL){(function poll(){setTimeout(function(){fetch(location.href,{credentials:'same-origin',cache:'no-store'}).then(function(r){return r.text();})
-    .then(function(h){if(h.indexOf('id="zaalvid"')<0){location.reload();}else{poll();}}).catch(poll);},window.ZAAL_POLL);})();}
+    .then(function(h){var m='data-zaal'+'-bezig';if(h.indexOf(m)<0){location.reload();}else{poll();}}).catch(poll);},window.ZAAL_POLL);})();}
 })();
 </script>
 </body>

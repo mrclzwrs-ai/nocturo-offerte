@@ -30,7 +30,7 @@
 <section class="paneel" style="padding:14px">
   <h2>{{ K('zl_titel') }}</h2>
   <div style="position:relative;border-radius:12px;overflow:hidden;background:#EDE7DC;aspect-ratio:16/9">
-    <video id="zaalvid" muted playsinline autoplay preload="auto" style="width:100%;height:100%;object-fit:cover;display:block"></video>
+    <video data-zaal-bezig id="zaalvid" muted playsinline autoplay preload="auto" style="width:100%;height:100%;object-fit:cover;display:block"></video>
     <div id="zaalzeg" style="position:absolute;left:12px;right:12px;bottom:12px;display:flex;flex-direction:column;gap:6px">
       {% for wie, tekst in zaal.zeg %}
       <div style="display:flex;align-items:center;gap:8px;background:rgba(255,255,255,.93);border-radius:14px;padding:6px 12px 6px 6px;box-shadow:0 4px 14px rgba(0,0,0,.12);width:fit-content;max-width:100%">
