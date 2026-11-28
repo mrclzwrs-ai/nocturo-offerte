@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Nocturo · {{ k.naam }}{% endblock %}
 {% block content %}
-<p><a class="knop lijn" href="/klanten" style="font-size:17px;padding:12px 20px">← {{ K('kl_titel') }}</a></p>
+<p><a class="knop lijn" href="/klanten" style="font-size:17px;padding:12px 20px">← {{ K('kl_terug') }}</a></p>
 <div class="kt-kop"><div><h2>{{ K('kl_d_' ~ k.doel) }} · {{ k.website }}</h2><h1>{{ k.naam }}</h1></div></div>
 
 {% if k.status in ['pending', 'processing'] %}
@@ -125,5 +125,8 @@
   <textarea id="vtekst" rows="9" style="font-size:15px">{{ plan.voorstel_tekst }}</textarea>
   <button class="knop lijn" style="margin-top:10px" onclick="var t=document.getElementById('vtekst');t.select();try{navigator.clipboard.writeText(t.value);}catch(e){document.execCommand('copy');}this.textContent='✓';">{{ K('kl_kopieer') }}</button>
 </section>
+{% endif %}
+{% if k.status in ['klaar', 'failed'] %}
+<p style="margin-top:20px"><a class="knop groot" href="/klanten?nieuw=1&naam={{ k.naam|urlencode }}&website={{ k.website|urlencode }}&doel={{ k.doel|urlencode }}&wens={{ (k.wens or '')|urlencode }}&kanalen={{ (k.kanalen or '')|urlencode }}&doeltaal={{ (k.doeltaal or '')|urlencode }}">↻ {{ K('kl_opnieuw') }}</a></p>
 {% endif %}
 {% endblock %}

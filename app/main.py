@@ -1419,7 +1419,10 @@ from urllib.parse import quote as _q
 def klanten_page(request: Request, db=Depends(get_db)):
     c, lang = company_ctx(request, db)
     lijst = db.query(Klant).filter(Klant.company_id == c.id).order_by(Klant.id.desc()).all()
-    return render(request, "klanten.html", c, lang, lijst=lijst, doelen=KLT.DOELEN,
+    q = request.query_params
+    vooraf = {v: (q.get(v) or "")[:1500] for v in ("naam", "website", "doel", "wens", "kanalen", "doeltaal")}
+    return render(request, "klanten.html", c, lang, lijst=lijst, doelen=KLT.DOELEN, vooraf=vooraf,
+                  toon_form=bool(q.get("nieuw")) or not lijst,
                   kl_over=max(0, _kl_max(db, c) - KLT.deze_maand(db, c.id)), kl_max=_kl_max(db, c))
 
 

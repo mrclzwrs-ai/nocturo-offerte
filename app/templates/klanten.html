@@ -1,9 +1,27 @@
 {% extends "base.html" %}
-{% block title %}Nocturo · {{ K('kl_titel') }}{% endblock %}
+{% block title %}Nocturo · {{ K('kl_overzicht') }}{% endblock %}
 {% block content %}
 <p><a href="/kantoor">{{ K('back_office') }}</a></p>
-<div class="kt-kop"><div><h2>Nocturo Control Room</h2><h1>{{ K('kl_titel') }}</h1></div></div>
+<div class="kt-kop"><div><h2>Nocturo Control Room</h2><h1>{{ K('kl_overzicht') if not toon_form else K('kl_nieuw_titel') }}</h1></div>
+  {% if not toon_form %}<a class="knop groot" href="/klanten?nieuw=1">+ {{ K('kl_nieuw') }}</a>{% endif %}</div>
 
+{% if lijst and not toon_form %}
+<section class="paneel">
+  {% for k in lijst %}
+  <a href="/klanten/{{ k.id }}" style="display:flex;justify-content:space-between;align-items:center;gap:12px;padding:16px 4px;border-top:1px solid var(--lijn);color:var(--tekst)">
+    <span style="display:flex;gap:14px;align-items:center">
+      <img src="/static/robots/check.webp" alt="" width="46" height="46" style="border-radius:50%;flex:none">
+      <span><b style="font-size:18px">{{ k.naam }}</b><br><span class="hint">{{ k.website }} · {{ K('kl_d_' ~ k.doel) }} · {{ DATE(k.created_at) }}</span></span>
+    </span>
+    <span class="st" style="{% if k.status == 'klaar' %}color:var(--turq);border-color:var(--turq){% elif k.status == 'failed' %}color:var(--rood);border-color:var(--rood){% else %}color:var(--oranje);border-color:var(--oranje){% endif %}">
+      {{ K('kl_st_klaar') if k.status == 'klaar' else (K('kl_st_mislukt') if k.status == 'failed' else K('kl_st_bezig')) }}</span>
+  </a>
+  {% endfor %}
+</section>
+{% endif %}
+
+{% if toon_form %}
+{% if lijst %}<p><a class="knop lijn" href="/klanten" style="font-size:17px;padding:12px 20px">← {{ K('kl_terug') }}</a></p>{% endif %}
 <section class="paneel">
   <div style="display:flex;gap:16px;align-items:center;margin-bottom:14px">
     <img src="/static/robots/check.webp" alt="" width="64" height="64" style="border-radius:50%;flex:none">
@@ -11,19 +29,19 @@
   </div>
   <form method="post" action="/klanten">
     <div class="rij2">
-      <div class="veld"><label>{{ K('kl_naam') }}</label><input name="naam" required maxlength="255"></div>
-      <div class="veld"><label>{{ K('kl_site') }}</label><input name="website" required maxlength="255" inputmode="url" placeholder="www.voorbeeld.nl"></div>
+      <div class="veld"><label>{{ K('kl_naam') }}</label><input name="naam" required maxlength="255" value="{{ vooraf.naam }}"></div>
+      <div class="veld"><label>{{ K('kl_site') }}</label><input name="website" required maxlength="255" inputmode="url" placeholder="www.voorbeeld.nl" value="{{ vooraf.website }}"></div>
     </div>
     <div class="veld"><label>{{ K('kl_doel') }}</label>
       <div class="stemkeus">
-        {% for d in doelen %}<label class="muz"><input type="radio" name="doel" value="{{ d }}" {{ 'checked' if d == 'klanten' }}><span><b>{{ K('kl_d_' ~ d) }}</b></span></label>{% endfor %}
+        {% for d in doelen %}<label class="muz"><input type="radio" name="doel" value="{{ d }}" {{ 'checked' if d == (vooraf.doel or 'klanten') }}><span><b>{{ K('kl_d_' ~ d) }}</b></span></label>{% endfor %}
       </div>
     </div>
-    <div class="veld"><label>{{ K('kl_wens') }}</label><textarea name="wens" rows="2" maxlength="1000"></textarea></div>
-    <div class="veld"><label>{{ K('kl_kanalen_vraag') }}</label><textarea name="kanalen" rows="2" maxlength="1500" placeholder="instagram.com/… · youtube.com/@…"></textarea><small class="hint">{{ K('kl_kanalen_uitleg') }}</small></div>
+    <div class="veld"><label>{{ K('kl_wens') }}</label><textarea name="wens" rows="2" maxlength="1000">{{ vooraf.wens }}</textarea></div>
+    <div class="veld"><label>{{ K('kl_kanalen_vraag') }}</label><textarea name="kanalen" rows="2" maxlength="1500" placeholder="instagram.com/… · youtube.com/@…">{{ vooraf.kanalen }}</textarea><small class="hint">{{ K('kl_kanalen_uitleg') }}</small></div>
     <div class="veld"><label>{{ K('kl_doeltaal') }}</label>
       <select name="doeltaal"><option value="">{{ K('kl_taal_auto') }}</option>
-        {% for code, naam in [('en','English'),('nl','Nederlands'),('de','Deutsch'),('fr','Français'),('es','Español')] %}<option value="{{ code }}">{{ naam }}</option>{% endfor %}
+        {% for code, naam in [('en','English'),('nl','Nederlands'),('de','Deutsch'),('fr','Français'),('es','Español')] %}<option value="{{ code }}" {{ 'selected' if code == vooraf.doeltaal }}>{{ naam }}</option>{% endfor %}
       </select><small class="hint">{{ K('kl_doeltaal_uitleg') }}</small></div>
     <div class="veld"><label>{{ K('kl_diepte') }}</label>
       <div class="stemkeus">
@@ -33,17 +51,6 @@
     <p class="hint">{{ K('kl_teller', o=kl_over, n=kl_max) }}</p>
     <button class="knop groot" {{ 'disabled' if kl_over <= 0 }}>{{ K('kl_start') }}</button>
   </form>
-</section>
-
-{% if lijst %}
-<section class="paneel">
-  <h2>{{ K('kl_mijn') }}</h2>
-  {% for k in lijst %}
-  <a href="/klanten/{{ k.id }}" style="display:flex;justify-content:space-between;gap:10px;padding:12px 0;border-top:1px solid var(--lijn);color:var(--tekst)">
-    <span><b>{{ k.naam }}</b> · <span class="hint">{{ k.website }}</span></span>
-    <span class="hint">{{ K('kl_d_' ~ k.doel) }}{% if k.status in ['pending','processing'] %} · ⏳{% endif %}</span>
-  </a>
-  {% endfor %}
 </section>
 {% endif %}
 {% endblock %}
