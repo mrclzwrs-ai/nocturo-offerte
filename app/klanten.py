@@ -28,12 +28,9 @@ TOOL = {
         "type": "object",
         "properties": {
             "wat_ze_doen": {"type": "string", "description": "Wat dit bedrijf/deze persoon verkoopt/doet en voor wie, 2-3 zinnen."},
-            "doel": {"type": "object", "description": "Het doel, scherp omschreven op basis van het gekozen doel en de wens van de gebruiker. Alles in het plan werkt hiernaartoe.",
-                     "properties": {
-                         "omschrijving": {"type": "string", "description": "Wat we willen bereiken, concreet, 1-2 zinnen (geen beloofde aantallen)."},
-                         "zo_meten": {"type": "string", "description": "Waaraan je merkt dat het lukt (bijv. meer betalende klanten na de proefweek, meer aanvragen), 1 zin."},
-                         "termijn": {"type": "string", "description": "Een redelijke termijn om de eerste resultaten te zien, bijv. 'eerste 4 weken', met korte uitleg."}},
-                     "required": ["omschrijving", "zo_meten", "termijn"]},
+            "doel_omschrijving": {"type": "string", "description": "HET DOEL, scherp omschreven op basis van het gekozen doel en de wens: wat we concreet willen bereiken, 1-2 zinnen (geen beloofde aantallen). Alles in het plan werkt hiernaartoe."},
+            "doel_meten": {"type": "string", "description": "Waaraan je merkt dat het doel lukt, 1 zin."},
+            "doel_termijn": {"type": "string", "description": "Redelijke termijn voor de eerste resultaten, met korte uitleg, 1 zin."},
             "wie_ben_je": {"type": "string", "description": "Profilering: hoe komt het bedrijf nu over, wat maakt ze anders, waarom zou men hen vertrouwen. 3-5 zinnen, eerlijk."},
             "jezelf_verkopen": {"type": "array", "items": {"type": "string"}, "description": "3-5 concrete adviezen om de eigenaar/het bedrijf zelf te verkopen (verhaal, gezicht, vertrouwen, reviews)."},
             "product_verkopen": {"type": "array", "items": {"type": "string"}, "description": "3-5 concrete adviezen om het product/de dienst te verkopen (voor wie, probleem, aanbod, prijs, bezwaren)."},
@@ -65,7 +62,7 @@ TOOL = {
                              "required": ["titel", "omschrijving"]}},
             "voorstel_tekst": {"type": "string", "description": "Nette voorsteltekst (6-10 zinnen) die de gebruiker zo aan zijn klant kan sturen, in de ik/wij-vorm van de gebruiker, zonder AI te noemen."},
         },
-        "required": ["wat_ze_doen", "doel", "wie_ben_je", "jezelf_verkopen", "product_verkopen", "ontdekt", "kanalen", "berichten", "plan", "filmpjes", "voorstel_tekst"],
+        "required": ["wat_ze_doen", "doel_omschrijving", "doel_meten", "doel_termijn", "wie_ben_je", "jezelf_verkopen", "product_verkopen", "ontdekt", "kanalen", "berichten", "plan", "filmpjes", "voorstel_tekst"],
     },
 }
 
@@ -226,6 +223,9 @@ def netjes(plan: dict) -> dict:
         if isinstance(m, dict):
             m["plaatsen"] = _als_lijst(m.get("plaatsen"))
     import re
+    if plan.get("doel_omschrijving") or plan.get("doel_meten") or plan.get("doel_termijn"):
+        plan["doel"] = {"omschrijving": plan.get("doel_omschrijving", ""), "zo_meten": plan.get("doel_meten", ""),
+                        "termijn": plan.get("doel_termijn", "")}
     d = plan.get("doel")
     if isinstance(d, str):
         try:
