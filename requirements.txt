@@ -9,3 +9,4 @@ weasyprint==70.0
 anthropic==2.9.0
 cryptography==50.0.1
 requests==2.34.2
+Pillow>=10

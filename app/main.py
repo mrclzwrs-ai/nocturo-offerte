@@ -585,7 +585,8 @@ def video_page(request: Request, db=Depends(get_db)):
     bezig = any(v.status in ("pending", "processing") for v in videos)
     qp = request.query_params
     vooraf = {"titel": qp.get("titel", "")[:120], "omschrijving": qp.get("omschrijving", "")[:2000],
-              "winkel": qp.get("winkel", "")[:255] or c.name, "site": qp.get("site", "")[:255] or (c.website or "")}
+              "winkel": qp.get("winkel", "")[:255] or c.name, "site": qp.get("site", "")[:255] or (c.website or ""),
+              "taal": qp.get("taal", "") if qp.get("taal", "") in ("nl", "en", "de", "fr", "es") else ""}
     return render(request, "video.html", c, lang, videos=videos, actief=actief, over=over, limiet=limiet, vooraf=vooraf, muziek=VA.MUZIEK,
                   bezig=bezig, va_klaar=VA.klaar(), plus=video_plus(db, c), echt_kost=VA.ECHT_KOST,
                   zaal=_zaal_info(db, videos, lang) if bezig else None,
@@ -1464,7 +1465,8 @@ def klant_page(kid: int, request: Request, db=Depends(get_db)):
     except ValueError:
         pass
     site = k.website if k.website.startswith("http") else "https://" + k.website
-    filmlinks = [f"/video?titel={_q(f.get('titel',''))}&omschrijving={_q(f.get('omschrijving',''))}&winkel={_q(k.naam)}&site={_q(site)}"
+    filmtaal = k.doeltaal or ""
+    filmlinks = [f"/video?titel={_q(f.get('titel',''))}&omschrijving={_q(f.get('omschrijving',''))}&winkel={_q(k.naam)}&site={_q(site)}&taal={filmtaal}"
                  for f in plan.get("filmpjes", [])]
     from . import zaal as ZA
     return render(request, "klant.html", c, lang, k=k, plan=plan, filmlinks=filmlinks,

@@ -42,6 +42,7 @@ CTA = {"nl": "Bestel nu bij ", "en": "Shop now at ", "de": "Jetzt bestellen bei 
 SLOGANS = ["Op is op!", "Wacht niet te lang!", "Mis het niet!", "Snel zijn is de boodschap!"]
 # Voor diensten (reading, behandeling, cursus, reparatie...): niets dat 'op' kan raken
 DIENST_SLOGANS = ["Boek vandaag nog!", "Wacht niet te lang!", "Maak nu je afspraak!"]
+CTA_MERK = {"nl": "Ontdek ", "en": "Discover ", "de": "Entdecke ", "fr": "Découvrez ", "es": "Descubre "}
 CTA_DIENST = {"nl": "Boek nu bij ", "en": "Book now at ", "de": "Jetzt buchen bei ",
               "fr": "Réservez chez ", "es": "Reserva ya en "}
 NOODTEKST = {
@@ -126,8 +127,8 @@ def lengte_voor(description: str) -> tuple[int, int]:
     return 30, 75
 
 
-def schrijf_voiceover(title, description, lang) -> tuple[str, bool]:
-    """Geeft (tekst, is_dienst)."""
+def schrijf_voiceover(title, description, lang, fotos=None, met_prijs=True) -> tuple[str, str]:
+    """Geeft (tekst, soort) met soort = product / dienst / merk."""
     from .ai import _client, MODEL
     slogan = random.choice(SLOGANS)
     dienst_slogan = random.choice(DIENST_SLOGANS)
@@ -139,36 +140,83 @@ Omschrijving: {description}
 Slotkreet bij een product: {slogan}
 Slotkreet bij een dienst: {dienst_slogan}
 
-Bepaal eerst of het een PRODUCT is (iets dat je koopt en meeneemt, kan uitverkocht raken) of een DIENST (iets dat iemand voor je doet of een afspraak: reading, behandeling, les, cursus, reparatie, advies, knipbeurt).
-Zet op de allereerste regel alleen het woord PRODUCT of DIENST. Daaronder de voice-overtekst.
+Bepaal eerst wat het is:
+- PRODUCT: iets dat je koopt en meeneemt, kan uitverkocht raken;
+- DIENST: iets dat iemand voor je doet of een afspraak (reading, behandeling, les, cursus, reparatie, advies, knipbeurt);
+- MERK: het filmpje stelt een bedrijf, maker of plek voor (naamsbekendheid, kunst, ambacht, verhaal), zonder één product te verkopen.
+Zet op de allereerste regel alleen het woord PRODUCT, DIENST of MERK. Daaronder de voice-overtekst.
+{"De foto's die in het filmpje te zien zijn, zitten bij dit bericht. Vertel ALLEEN over wat op deze foto's te zien is (in de volgorde van de foto's), aangevuld met de omschrijving. Noem niets wat niet in beeld komt." if fotos else ""}
 
 Regels:
-1. Noem GEEN prijs en GEEN getallen of bedragen. De prijs staat al in beeld. Zeg in plaats daarvan iets als 'en dat voor een scherpe prijs' in de taal van de tekst.
+1. Noem GEEN prijs en GEEN getallen of bedragen. {"De prijs staat al in beeld; zeg bij een PRODUCT eventueel iets als 'en dat voor een scherpe prijs' in de taal van de tekst." if met_prijs else "Er is geen prijs: zeg dus ook niets over een scherpe prijs."} Bij MERK nooit iets over prijs.
 2. Gebruik alleen eigenschappen die in de productnaam of omschrijving staan. Verzin geen eigenschappen, beloftes over levering, garantie of kortingen.
 3. Geen emoji's, geen hashtags, geen aanhalingstekens en geen gedachtestreepjes.
-4. Eindig met een korte oproep om te bestellen (product) of te boeken (dienst), alsof de winkel zelf praat. Noem NOOIT de naam van de winkel of het webadres, maar zeg 'bij ons' in de taal van de tekst. Zeg nooit 'link in bio'.
-5. Sluit af met de slotkreet die bij het soort hoort; zeg bij een dienst nooit iets als 'op is op' of 'zolang de voorraad strekt'; is de tekst niet Nederlands, vertaal de kreet dan naar een natuurlijke kreet in die taal.
+4. Eindig met een korte oproep: bestellen (product), boeken (dienst) of, bij MERK, volgen, kijken of langskomen (nooit bestellen), alsof het bedrijf zelf praat. Noem NOOIT de naam van de winkel of het webadres, maar zeg 'bij ons' in de taal van de tekst. Zeg nooit 'link in bio'.
+5. Sluit bij PRODUCT of DIENST af met de slotkreet die bij het soort hoort; bij MERK geen slotkreet maar een warme uitnodiging. Zeg bij een dienst nooit iets als 'op is op' of 'zolang de voorraad strekt'; is de tekst niet Nederlands, vertaal de kreet dan naar een natuurlijke kreet in die taal.
 Geef alleen de tekst terug."""
     from .methode import met_methode
     systeem = met_methode("Je schrijft korte voice-overteksten voor reclamefilmpjes. De regels in de opdracht gaan altijd voor.",
                           "open met een herkenbare situatie of vraag die de kijker raakt (de eerste seconden zijn de voordeur), vertaal eigenschappen naar wat ze de kijker opleveren, en eindig met één duidelijke oproep.")
     client = _client()
+    inhoud = [{"type": "text", "text": prompt}]
+    import base64
+    for mime, data in (fotos or [])[:4]:
+        inhoud.append({"type": "image", "source": {"type": "base64", "media_type": mime or "image/jpeg",
+                                                    "data": base64.b64encode(_klein(data)).decode()}})
     for poging in (1, 2):
         msg = client.messages.create(model=MODEL, max_tokens=2000, system=systeem,
-                                     messages=[{"role": "user", "content": prompt}])
+                                     messages=[{"role": "user", "content": inhoud}])
         tekst = "".join(b.text for b in msg.content if getattr(b, "type", "") == "text").strip()
         if tekst:
             eerste, _, rest = tekst.partition("\n")
             soort = eerste.strip().strip(".:").upper()
-            if soort in ("PRODUCT", "DIENST") and rest.strip():
-                return rest.strip(), soort == "DIENST"
-            return tekst, False
+            if soort in ("PRODUCT", "DIENST", "MERK") and rest.strip():
+                return rest.strip(), soort.lower()
+            return tekst, "product"
         soorten = [getattr(b, "type", "?") for b in msg.content]
         print(f"Voice-over leeg (poging {poging}): stop_reason={getattr(msg, 'stop_reason', '?')}, "
               f"blokken={soorten}, model={MODEL}")
     # Noodtekst, zodat de klant altijd een filmpje krijgt (alleen de productnaam, niets verzonnen).
     print("Voice-over: noodtekst gebruikt")
-    return NOODTEKST.get(lang, NOODTEKST["nl"]).format(title=title), False
+    return NOODTEKST.get(lang, NOODTEKST["nl"]).format(title=title), "product"
+
+
+def _klein(data: bytes) -> bytes:
+    """Foto verkleinen voor Claude (sneller en goedkoper)."""
+    from io import BytesIO
+    from PIL import Image
+    try:
+        im = Image.open(BytesIO(data)).convert("RGB")
+        im.thumbnail((800, 800))
+        out = BytesIO()
+        im.save(out, "JPEG", quality=80)
+        return out.getvalue()
+    except Exception:
+        return data
+
+
+def staand_maken(data: bytes):
+    """Brede foto (bijv. een logo) -> staand 1080x1920 met de hele foto erop en een wazige achtergrond.
+    Geeft None terug als de foto al staand of vierkant genoeg is."""
+    from io import BytesIO
+    from PIL import Image, ImageFilter
+    try:
+        im = Image.open(BytesIO(data)).convert("RGB")
+    except Exception:
+        return None
+    w, h = im.size
+    if not w or not h or w / h <= 1.15:
+        return None
+    W, H = 1080, 1920
+    s_bg = max(W / w, H / h)
+    bg = im.resize((int(w * s_bg) + 1, int(h * s_bg) + 1)).filter(ImageFilter.GaussianBlur(40))
+    bg = bg.crop(((bg.width - W) // 2, (bg.height - H) // 2, (bg.width - W) // 2 + W, (bg.height - H) // 2 + H))
+    s_fg = min(W * 0.92 / w, H * 0.6 / h)
+    fg = im.resize((int(w * s_fg), int(h * s_fg)))
+    bg.paste(fg, ((W - fg.width) // 2, int(H * 0.30) - fg.height // 2))
+    out = BytesIO()
+    bg.save(out, "JPEG", quality=90)
+    return out.getvalue()
 
 
 def beweging_prompts(title: str, description: str, fotos: list, wens: str = "") -> list:
@@ -220,7 +268,7 @@ def _modificaties(v, bronnen: list, base_url: str, shop_name: str, website: str,
         "product_image.source": b1, "image_2.source": b2, "image_3.source": b3, "image_4.source": b4,
         "voiceover_audio.source": v.voiceover,
         "voiceover_audio.provider": f"elevenlabs model_id=eleven_turbo_v2_5 voice_id={STEMMEN.get(getattr(v, 'stem', '') or '', VOICE_IDS[lang])} language_code={lang}",
-        "website.text": re.sub(r"^https?://(www\.)?", "", (website or shop_name)).rstrip("/"), "cta.text": f"{(CTA_DIENST if dienst else CTA)[lang]}{shop_name}",
+        "website.text": re.sub(r"^https?://(www\.)?", "", (website or shop_name)).rstrip("/"), "cta.text": f"{({'dienst': CTA_DIENST, 'merk': CTA_MERK}.get(dienst if isinstance(dienst, str) else ('dienst' if dienst else 'product'), CTA))[lang]}{shop_name}",
         "music.source": f"{base_url}/static/muziek/{kies_muziek(getattr(v, 'muziek', '') or '', getattr(v, 'stijl', '') or STANDAARD_STIJL)}.mp3"}
 
 
@@ -276,9 +324,29 @@ def _start(video_id: int, base_url: str, shop_name: str, website: str):
             v.status = "processing"
             db.commit()
             lang = v.lang if v.lang in VOICE_IDS else "nl"
-            v.voiceover, dienst = schrijf_voiceover(v.title, v.description, lang)
+            from .models import Media as _M2
+            _tok = [t for t in v.media_tokens.split(",") if t]
+            _med = {m.token: m for m in db.query(_M2).filter(_M2.token.in_(_tok)).all()}
+            v.voiceover, dienst = schrijf_voiceover(v.title, v.description, lang,
+                                                    [(_med[t].mime, _med[t].data) for t in _tok if t in _med], bool(v.price))
             if not v.voiceover:
                 raise RuntimeError("Geen voice-overtekst")
+            # brede foto's (logo's) eerst staand maken, zodat er niets wordt afgesneden
+            from .models import Media as _M
+            nieuw = []
+            for t in [t for t in v.media_tokens.split(",") if t]:
+                m = db.query(_M).filter(_M.token == t).first()
+                st = staand_maken(m.data) if m else None
+                if st:
+                    m2 = _M(company_id=m.company_id, mime="image/jpeg", data=st)
+                    db.add(m2)
+                    db.flush()
+                    nieuw.append(m2.token)
+                else:
+                    nieuw.append(t)
+            if nieuw and ",".join(nieuw) != v.media_tokens:
+                v.media_tokens = ",".join(nieuw)
+                db.commit()
             fotos = [f"{base_url}/media/{t}" for t in v.media_tokens.split(",") if t]
             echt = bool(getattr(v, "echt", False))
             if echt:
@@ -342,7 +410,7 @@ def kling_verder(db, v):
     elif all(j.get("status") == "klaar" for j in jobs):
         try:
             _render(v, [j["url"] for j in jobs], info.get("base_url", ""), info.get("shop", ""), info.get("site", ""),
-                    bool(info.get("dienst")))
+                    info.get("dienst"))
             print(f"Video {v.id}: bewegend beeld klaar na {int(time.time() - info.get('gestart', time.time()))} sec")
         except Exception as ex:
             v.status, v.error = "failed", str(ex)[:500]
