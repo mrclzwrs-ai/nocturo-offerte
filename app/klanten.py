@@ -128,6 +128,7 @@ def _maak(k_id: int):
                 pass
             except Exception as ex:
                 print(f"[klant {k_id}] tweede ronde mislukt, eerste plan blijft:", ex, flush=True)
+            uitslag = netjes(uitslag)
             k.plan = json.dumps(uitslag, ensure_ascii=False)
             print(f"[klant {k_id}] klaar", flush=True)
             db.commit()
@@ -140,6 +141,50 @@ def _maak(k_id: int):
             print(f"[klant {k_id}] mislukt:", ex, flush=True)
             k.status, k.error = "failed", str(ex)[:400]
         db.commit()
+
+
+def _als_lijst(v):
+    """Maak van een tekst (soms met <item>-tags of regels) een nette lijst."""
+    import re
+    if isinstance(v, list):
+        return v
+    if isinstance(v, str):
+        t = v.strip()
+        if t.startswith("[") :
+            try:
+                x = json.loads(t)
+                if isinstance(x, list):
+                    return x
+            except ValueError:
+                pass
+        delen = re.findall(r"<item>(.*?)</item>", t, re.S) if "<item>" in t else re.split(r"\n+|(?:^|\s)[-•]\s", t)
+        return [d.strip(" -•\n") for d in delen if d and d.strip(" -•\n")]
+    if isinstance(v, dict):
+        return [v]
+    return []
+
+
+def netjes(plan: dict) -> dict:
+    """Zet de uitslag van het team recht: lijsten als lijsten, doel als object."""
+    if not isinstance(plan, dict):
+        return {}
+    for veld in ("jezelf_verkopen", "product_verkopen", "ontdekt", "kanalen", "berichten", "plan", "filmpjes"):
+        if veld in plan:
+            plan[veld] = _als_lijst(plan[veld])
+    for veld in ("kanalen", "berichten", "plan", "filmpjes"):
+        plan[veld] = [x for x in plan.get(veld, []) if isinstance(x, dict)] if any(isinstance(x, dict) for x in plan.get(veld, [])) else plan.get(veld, [])
+    for m in plan.get("berichten", []):
+        if isinstance(m, dict):
+            m["plaatsen"] = _als_lijst(m.get("plaatsen"))
+    d = plan.get("doel")
+    if isinstance(d, str):
+        try:
+            d = json.loads(d)
+        except ValueError:
+            d = {"omschrijving": d}
+    if isinstance(d, dict):
+        plan["doel"] = {"omschrijving": d.get("omschrijving", ""), "zo_meten": d.get("zo_meten", ""), "termijn": d.get("termijn", "")}
+    return plan
 
 
 def stuur_overzicht(db, k, plan: dict):

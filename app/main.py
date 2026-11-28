@@ -1457,7 +1457,7 @@ def klant_page(kid: int, request: Request, db=Depends(get_db)):
         db.commit()
     plan = {}
     try:
-        plan = json.loads(k.plan) if k.plan else {}
+        plan = KLT.netjes(json.loads(k.plan)) if k.plan else {}
     except ValueError:
         pass
     site = k.website if k.website.startswith("http") else "https://" + k.website
