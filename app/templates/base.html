@@ -88,8 +88,15 @@
   k.addEventListener('click',function(){if(ctx&&aan){aan=false;}else{aan=true;start();babbel();}
     try{localStorage.setItem('zaal_geluid',aan?'1':'0');}catch(e){}label();});
   if(aan){document.addEventListener('touchstart',function(){start();label();},{once:true});document.addEventListener('click',function(){start();label();},{once:true});}
-  if(window.ZAAL_POLL){(function poll(){setTimeout(function(){fetch(location.href,{credentials:'same-origin',cache:'no-store'}).then(function(r){return r.text();})
-    .then(function(h){var m='data-zaal'+'-bezig';if(h.indexOf(m)<0){location.reload();}else{poll();}}).catch(poll);},window.ZAAL_POLL);})();}
+  if(window.ZAAL_POLL){
+    var kijk=function(){return fetch(location.href,{credentials:'same-origin',cache:'no-store'}).then(function(r){return r.text();})
+      .then(function(h){var m='data-zaal'+'-bezig';if(h.indexOf(m)<0){location.reload();return true;}return false;}).catch(function(){return false;});};
+    (function poll(){setTimeout(function(){kijk().then(function(klaar){if(!klaar)poll();});},window.ZAAL_POLL);})();
+    /* terug in de app (iPad zette de pagina op pauze): meteen kijken */
+    document.addEventListener('visibilitychange',function(){if(!document.hidden)kijk();});
+    window.addEventListener('pageshow',function(e){if(e.persisted)kijk();});
+    window.addEventListener('focus',function(){kijk();});
+  }
 })();
 </script>
 </body>
