@@ -96,9 +96,9 @@ def _maak(k_id: int):
             doel_taal = TAALNAAM.get(k.doeltaal or "", "") or "de taal van de website (en anders " + taal + ")"
             system += ("\n\nTAAL: alle uitleg en adviezen in het " + taal + ". Maar de velden 'berichten' (tekst én plaatsinstructie blijven: tekst in "
                        "de doeltaal, plaatsinstructie in het " + taal + "), 'filmpjes' en 'voorstel_tekst' schrijf je in: " + doel_taal + ". "
-                       "ZOEKEN: gebruik de zoekmachine om het bedrijf op internet op te zoeken: zoek naar hun Instagram, TikTok, YouTube, Facebook, LinkedIn, X, "
-                       "Threads, Reddit, reviews (Google, app store, Trustpilot) en 2-3 concurrenten. Een kanaal is 'aanwezig' als je het vindt "
-                       "(op de site, via zoeken of door de gebruiker opgegeven). Noem in 'ontdekt' wat je over concurrenten en reviews vond. "
+                       "ONDERZOEK: gebruik de bevindingen van de Analist (onderzoek op internet). Een kanaal is 'aanwezig' als het daarin, op de site of "
+                       "door de gebruiker gevonden is. Noem in 'ontdekt' wat er over concurrenten en reviews gevonden is. "
+                       "Vul ALLE velden van de tool in, elk lijstveld als echte lijst met losse punten, zonder XML-tags. "
                        "EERLIJKHEID: schrijf berichten altijd eerlijk vanuit de maker/het bedrijf zelf. Doe NOOIT alsof je een klant, winkelier of "
                        "buitenstaander bent en verzin geen eigen ervaringen. Noem geen stapnummers of namen van een verkoopmethode in de tekst.")
             system = met_methode(system, "gebruik de verkoopmethode voor het plan en de filmpjes: herkenbare opening, behoefte wekken, voordelen, bezwaren wegnemen, duidelijke volgende stap.")
@@ -107,13 +107,29 @@ def _maak(k_id: int):
                     f"Sociale links gevonden op de website: {json.dumps(site.get('socials', {}), ensure_ascii=False) or 'geen'}\n"
                     f"Kanalen die de gebruiker zelf opgaf: {k.kanalen or '-'}\n\nTekst van de website (per pagina):\n"
                     + json.dumps(site["paginas"], ensure_ascii=False))
+            # Stap 1: onderzoek op internet (bevindingen als tekst)
+            from .ai import onderzoek
             try:
-                uitslag = _call_tool(system, user, TOOL, max_tokens=14000, zoeken=15 if grondig else 5)
+                bevindingen = onderzoek(
+                    "Je bent de Analist van een verkoopteam. Zoek op internet alles op over dit bedrijf: hun kanalen "
+                    "(Instagram, TikTok, YouTube, Facebook, LinkedIn, X, Threads, Reddit, Pinterest) met de links die je vindt, "
+                    "reviews (Google, app store, Trustpilot), 2-3 concurrenten met hun prijzen/sterke punten, en wat klanten zeggen. "
+                    "Schrijf daarna je bevindingen op als korte, feitelijke aantekeningen in het " + taal + ", met de gevonden links. "
+                    "Verzin niets; schrijf 'niet gevonden' als je iets niet vindt.",
+                    f"Bedrijf: {k.naam}\nWebsite: {site['start']}\nDoel: {DOELTEKST.get(k.doel, k.doel)}\nWens: {k.wens or '-'}\n"
+                    f"Door de gebruiker opgegeven kanalen: {k.kanalen or '-'}\n"
+                    f"Op de website gevonden links: {json.dumps(site.get('socials', {}), ensure_ascii=False)}",
+                    zoeken=15 if grondig else 5)
             except Exception as ex:
-                # zoekmachine niet beschikbaar: dan zonder zoeken, alleen op de website
-                print(f"Klant {k_id}: zoeken mislukt, verder zonder:", ex)
-                uitslag = _call_tool(system, user, TOOL, max_tokens=14000)
+                print(f"[klant {k_id}] onderzoek mislukt, verder met alleen de website:", ex, flush=True)
+                bevindingen = ""
+            print(f"[klant {k_id}] onderzoek klaar ({len(bevindingen)} tekens)", flush=True)
+            user += "\n\nBEVINDINGEN VAN DE ANALIST (onderzoek op internet):\n" + (bevindingen or "geen onderzoek beschikbaar")
+            # Stap 2: het plan schrijven (zonder zoeken), met controle op volledigheid
+            uitslag = _call_tool(system, user, TOOL, max_tokens=14000)
+            uitslag = _maak_compleet(system, user, netjes(uitslag), k_id)
             print(f"[klant {k_id}] eerste plan klaar", flush=True)
+            eerste = uitslag
             # Tweede ronde (alleen grondig): een ervaren collega leest het plan na en scherpt het aan.
             try:
                 if not grondig:
@@ -129,6 +145,9 @@ def _maak(k_id: int):
             except Exception as ex:
                 print(f"[klant {k_id}] tweede ronde mislukt, eerste plan blijft:", ex, flush=True)
             uitslag = netjes(uitslag)
+            if len(_ontbreekt(uitslag)) > len(_ontbreekt(eerste)):
+                uitslag = eerste   # nalezen maakte het slechter: eerste plan houden
+            uitslag = _maak_compleet(system, user, uitslag, k_id)
             k.plan = json.dumps(uitslag, ensure_ascii=False)
             print(f"[klant {k_id}] klaar", flush=True)
             db.commit()
@@ -164,6 +183,36 @@ def _als_lijst(v):
     return []
 
 
+def _ontbreekt(plan: dict) -> list:
+    lijsten = ["jezelf_verkopen", "product_verkopen", "ontdekt", "kanalen", "berichten", "plan", "filmpjes"]
+    mis = [v for v in lijsten if not plan.get(v)]
+    mis += [v for v in ["wat_ze_doen", "wie_ben_je", "voorstel_tekst"] if not str(plan.get(v) or "").strip()]
+    d = plan.get("doel") or {}
+    if not (d.get("omschrijving") and d.get("zo_meten") and d.get("termijn")):
+        mis.append("doel")
+    return mis
+
+
+def _maak_compleet(system, user, plan: dict, k_id) -> dict:
+    """Ontbreekt er iets, laat het team het plan dan aanvullen (max 2 keer)."""
+    from .ai import _call_tool
+    for poging in range(2):
+        mis = _ontbreekt(plan)
+        if not mis:
+            return plan
+        print(f"[klant {k_id}] onvolledig ({', '.join(mis)}), aanvullen poging {poging + 1}", flush=True)
+        try:
+            nieuw = netjes(_call_tool(system + "\n\nHet vorige antwoord was onvolledig of verkeerd opgemaakt. Geef het VOLLEDIGE plan "
+                                      "opnieuw via de tool, met alle velden ingevuld als echte lijsten/objecten, zonder XML-tags.",
+                                      user + "\n\nVORIG (ONVOLLEDIG) ANTWOORD, behoud wat goed is:\n" + json.dumps(plan, ensure_ascii=False),
+                                      TOOL, max_tokens=14000))
+            if len(_ontbreekt(nieuw)) <= len(mis):
+                plan = nieuw
+        except Exception as ex:
+            print(f"[klant {k_id}] aanvullen mislukt:", ex, flush=True)
+    return plan
+
+
 def netjes(plan: dict) -> dict:
     """Zet de uitslag van het team recht: lijsten als lijsten, doel als object."""
     if not isinstance(plan, dict):
@@ -176,12 +225,17 @@ def netjes(plan: dict) -> dict:
     for m in plan.get("berichten", []):
         if isinstance(m, dict):
             m["plaatsen"] = _als_lijst(m.get("plaatsen"))
+    import re
     d = plan.get("doel")
     if isinstance(d, str):
         try:
             d = json.loads(d)
         except ValueError:
-            d = {"omschrijving": d}
+            tags = dict(re.findall(r"<(omschrijving|zo_meten|termijn)>(.*?)</\1>", d, re.S))
+            d = tags or {"omschrijving": d}
+    if isinstance(d, dict) and "<omschrijving>" in str(d.get("omschrijving", "")):
+        tags = dict(re.findall(r"<(omschrijving|zo_meten|termijn)>(.*?)</\1>", d["omschrijving"], re.S))
+        d = {**d, **tags}
     if isinstance(d, dict):
         plan["doel"] = {"omschrijving": d.get("omschrijving", ""), "zo_meten": d.get("zo_meten", ""), "termijn": d.get("termijn", "")}
     return plan

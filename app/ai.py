@@ -129,6 +129,28 @@ def _call_tool(system: str, user: str, tool: dict, max_tokens: int = 4000, zoeke
     raise AIError("Geen antwoord van het model")
 
 
+def onderzoek(system: str, user: str, zoeken: int = 6, max_tokens: int = 6000) -> str:
+    """Laat het model zelf op internet zoeken en zijn bevindingen als tekst opschrijven."""
+    client = _client().with_options(timeout=480, max_retries=1)
+    tools = [{"type": "web_search_20250305", "name": "web_search", "max_uses": zoeken}]
+    messages = [{"role": "user", "content": user}]
+    teksten = []
+    for _ronde in range(4):
+        try:
+            msg = client.messages.create(model=MODEL, max_tokens=max_tokens, system=system, tools=tools, messages=messages)
+        except Exception as e:
+            print("[ai] onderzoek: fout bij aanroep:", str(e)[:300], flush=True)
+            raise AIError(str(e)) from e
+        teksten += [b.text for b in msg.content if getattr(b, "type", "") == "text" and getattr(b, "text", "")]
+        print(f"[ai] onderzoek ronde {_ronde}: stop={getattr(msg, 'stop_reason', '')} zoekopdrachten="
+              f"{sum(1 for b in msg.content if getattr(b, 'type', '') == 'server_tool_use')}", flush=True)
+        if getattr(msg, "stop_reason", "") == "pause_turn":
+            messages = [{"role": "user", "content": user}, {"role": "assistant", "content": msg.content}]
+            continue
+        break
+    return "\n".join(teksten).strip()
+
+
 def make_quote(company, products, request_text: str, quote_lang: str) -> dict:
     if os.environ.get("FAKE_AI") == "1":
         return _fake_quote(products, request_text)
