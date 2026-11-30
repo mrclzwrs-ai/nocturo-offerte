@@ -17,7 +17,7 @@
       {% endfor %}
     </div>
   </div>
-  <p class="hint" style="margin:10px 0 0">{{ K('kl_bezig') }}</p>
+  <p class="hint" style="margin:10px 0 0">{{ K('kl_bezig', duur=('10–15' if (k.diepte or 'grondig') == 'grondig' else '3–5')) }}</p>
   <script>
   (function(){var b=document.querySelectorAll('.zbal');b.forEach(function(x,i){setTimeout(function(){x.style.opacity=1;},800+i*3500);});
     var c={{ clips|tojson }},i=0,v=document.getElementById('zaalvid');if(!v||!c.length)return;
