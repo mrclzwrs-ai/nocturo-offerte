@@ -71,7 +71,11 @@
     </div>
     <div class="veld"><label>{{ K('v_desc') }}</label><textarea name="description" rows="3" maxlength="2000">{{ vooraf.omschrijving if vooraf }}</textarea></div>
     <div class="rij2">
-      <div class="veld"><label>{{ K('v_photos') }}</label><input type="file" name="fotos" accept="image/*" multiple required></div>
+      <div class="veld"><label>{{ K('v_photos') }}</label><input type="file" name="fotos" id="vfotos" accept="image/*" multiple required>
+        <label style="margin-top:12px">{{ K('v_clip') }}</label><input type="file" name="clip" id="vclip" accept="video/*">
+        <div class="hint">{{ K('v_clip_hint') }}</div>
+        <script>(function(){var c=document.getElementById('vclip'),f=document.getElementById('vfotos');
+          c.addEventListener('change',function(){f.required=!c.files.length;});})();</script></div>
       <div class="veld"><label>{{ K('v_lang') }}</label>
         <select name="vlang">{% for l in langs %}<option value="{{ l }}" {{ 'selected' if l == ((vooraf.taal if vooraf and vooraf.taal) or lang) }}>{{ lang_names[l] }}</option>{% endfor %}</select></div>
     </div>

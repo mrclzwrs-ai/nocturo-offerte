@@ -606,7 +606,8 @@ def video_page(request: Request, db=Depends(get_db)):
 
 @app.post("/video/nieuw")
 async def video_nieuw(request: Request, title: str = Form(...), price: str = Form("0"), description: str = Form(""),
-                      vlang: str = Form("nl"), stijl: str = Form("foto"), muziek: str = Form(""), stem: str = Form(""), winkel: str = Form(""), site: str = Form(""), soort: str = Form("gewoon"), beweging: str = Form(""), fotos: list[UploadFile] = File(default=[]), db=Depends(get_db)):
+                      vlang: str = Form("nl"), stijl: str = Form("foto"), muziek: str = Form(""), stem: str = Form(""), winkel: str = Form(""), site: str = Form(""), soort: str = Form("gewoon"), beweging: str = Form(""), fotos: list[UploadFile] = File(default=[]),
+                      clip: UploadFile | None = File(None), db=Depends(get_db)):
     c, lang = company_ctx(request, db)
     if c.is_demo:
         return go("/aanmelden")
@@ -622,8 +623,31 @@ async def video_nieuw(request: Request, title: str = Form(...), price: str = For
     if not VA.klaar():
         flash(request, K.k("v_not_ready", lang), "fout")
         return go("/video")
+    # eigen filmpje (mag ook): bewaren als tijdelijk bestand, de achtergrondtaak maakt het klein
+    clip_pad = ""
+    if clip is not None and clip.filename:
+        mime = (clip.content_type or "").lower()
+        clip.file.seek(0, 2)
+        grootte = clip.file.tell()
+        clip.file.seek(0)
+        if not (mime.startswith("video/") or clip.filename.lower().endswith((".mp4", ".mov", ".m4v"))) or not grootte:
+            flash(request, K.k("v_clip_fout", lang), "fout")
+            return go("/video")
+        if grootte > 300 * 1024 * 1024:
+            flash(request, K.k("v_clip_groot", lang), "fout")
+            return go("/video")
+        if echt:
+            flash(request, K.k("v_clip_echt", lang), "fout")
+            return go("/video")
+        import shutil
+        import uuid
+        os.makedirs(VA.CLIP_MAP, exist_ok=True)
+        ext = os.path.splitext(clip.filename)[1].lower()[:5] or ".mov"
+        clip_pad = os.path.join(VA.CLIP_MAP, f"upload-{uuid.uuid4().hex}{ext}")
+        with open(clip_pad, "wb") as uit:
+            shutil.copyfileobj(clip.file, uit, 1024 * 1024)
     tokens = []
-    for f in (fotos or [])[:4]:
+    for f in (fotos or [])[:(VA.CLIP_FOTOS if clip_pad else 4)]:
         if not f or not f.filename:
             continue
         data = await f.read()
@@ -634,7 +658,7 @@ async def video_nieuw(request: Request, title: str = Form(...), price: str = For
         db.add(m)
         db.flush()
         tokens.append(m.token)
-    if not tokens:
+    if not tokens and not clip_pad:
         db.rollback()
         flash(request, K.k("v_need_photo", lang), "fout")
         return go("/video")
@@ -647,7 +671,8 @@ async def video_nieuw(request: Request, title: str = Form(...), price: str = For
               stijl=stijl if stijl in VA.STIJLEN else VA.STANDAARD_STIJL,
               muziek=muziek if muziek in VA.MUZIEK_KEYS else "",
               stem=stem if stem in VA.STEMMEN else "", echt=echt, beweging=(beweging.strip()[:600] if echt else ""),
-              winkel=(winkel.strip() or c.name)[:255], site=(site.strip() or c.website or "")[:255])
+              winkel=(winkel.strip() or c.name)[:255], site=(site.strip() or c.website or "")[:255],
+              clip=clip_pad)
     db.add(v)
     db.commit()
     VA.start_op_achtergrond(v.id, base_url(request), v.winkel, v.site)

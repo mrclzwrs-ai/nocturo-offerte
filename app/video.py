@@ -128,13 +128,22 @@ def lengte_voor(description: str) -> tuple[int, int]:
     return 30, 75
 
 
-def schrijf_voiceover(title, description, lang, fotos=None, met_prijs=True) -> tuple[str, str]:
-    """Geeft (tekst, soort) met soort = product / dienst / merk."""
+def schrijf_voiceover(title, description, lang, fotos=None, met_prijs=True, lengte=None, met_clip=False) -> tuple[str, str]:
+    """Geeft (tekst, soort) met soort = product / dienst / merk.
+    lengte = vaste lengte in seconden (bij een eigen filmpje: de stem praat dan de hele film mee)."""
     from .ai import _client, MODEL
     slogan = random.choice(SLOGANS)
     dienst_slogan = random.choice(DIENST_SLOGANS)
-    sec, woorden = lengte_voor(description)
-    prompt = f"""Schrijf een enthousiaste voice-overtekst voor een verkoopvideo van maximaal {sec} seconden (maximaal {woorden} woorden) over dit product. Gebruik de ruimte alleen als de omschrijving genoeg echte informatie geeft; is er weinig informatie, houd de tekst dan kort.
+    if lengte:
+        sec = int(lengte)
+        woorden = int(sec * 2.3)
+        maat = (f"Schrijf een enthousiaste voice-overtekst voor een verkoopvideo van ongeveer {sec} seconden "
+                f"(ongeveer {woorden} woorden, niet minder dan {int(woorden * 0.85)}) over dit product. De stem moet de hele film meepraten.")
+    else:
+        sec, woorden = lengte_voor(description)
+        maat = (f"Schrijf een enthousiaste voice-overtekst voor een verkoopvideo van maximaal {sec} seconden (maximaal {woorden} woorden) over dit product. "
+                "Gebruik de ruimte alleen als de omschrijving genoeg echte informatie geeft; is er weinig informatie, houd de tekst dan kort.")
+    prompt = f"""{maat}
 Taal van de tekst: {lang} (nl = Nederlands, en = Engels, de = Duits, fr = Frans, es = Spaans).
 Product: {title}
 Omschrijving: {description}
@@ -147,6 +156,7 @@ Bepaal eerst wat het is:
 - MERK: het filmpje stelt een bedrijf, maker of plek voor (naamsbekendheid, kunst, ambacht, verhaal), zonder één product te verkopen.
 Zet op de allereerste regel alleen het woord PRODUCT, DIENST of MERK. Daaronder de voice-overtekst.
 {"De foto's die in het filmpje te zien zijn, zitten bij dit bericht. Vertel ALLEEN over wat op deze foto's te zien is (in de volgorde van de foto's), aangevuld met de omschrijving. Noem niets wat niet in beeld komt." if fotos else ""}
+{"Het eerste beeld is een stilstaand moment uit het eigen filmpje van de klant; dat filmpje is de openingsscène en duurt het langst. Begin de tekst daarover." if met_clip else ""}
 
 Regels:
 1. Noem GEEN prijs en GEEN getallen of bedragen. {"De prijs staat al in beeld; zeg bij een PRODUCT eventueel iets als 'en dat voor een scherpe prijs' in de taal van de tekst." if met_prijs else "Er is geen prijs: zeg dus ook niets over een scherpe prijs."} Bij MERK nooit iets over prijs.
@@ -185,9 +195,9 @@ Geef alleen de tekst terug."""
 def _klein(data: bytes) -> bytes:
     """Foto verkleinen voor Claude (sneller en goedkoper)."""
     from io import BytesIO
-    from PIL import Image
+    from PIL import Image, ImageOps
     try:
-        im = Image.open(BytesIO(data)).convert("RGB")
+        im = ImageOps.exif_transpose(Image.open(BytesIO(data))).convert("RGB")
         im.thumbnail((800, 800))
         out = BytesIO()
         im.save(out, "JPEG", quality=80)
@@ -201,14 +211,24 @@ def staand_maken(data: bytes):
     foto erop en een wazige achtergrond, zodat er links en rechts niets wordt afgesneden.
     Geeft None terug als de foto al staand genoeg is (dan vult hij het beeld gewoon)."""
     from io import BytesIO
-    from PIL import Image, ImageFilter
+    from PIL import Image, ImageFilter, ImageOps
     try:
-        im = Image.open(BytesIO(data)).convert("RGB")
+        ruw = Image.open(BytesIO(data))
+        draai = (ruw.getexif() or {}).get(0x0112, 1) not in (None, 1)   # iPhone-foto's: "zo draaien" staat apart
+        im = ImageOps.exif_transpose(ruw).convert("RGB")
     except Exception:
         return None
     w, h = im.size
-    if not w or not h or w / h <= 0.75:
+    if not w or not h:
         return None
+    if w / h <= 0.75:
+        if not draai:
+            return None
+        # staande foto die alleen via de draai-aanwijzing rechtop staat: rechtop opslaan, anders ligt hij op zijn kant
+        im.thumbnail((1600, 2400))
+        out = BytesIO()
+        im.save(out, "JPEG", quality=90)
+        return out.getvalue()
     W, H = 1080, 1920
     s_bg = max(W / w, H / h)
     bg = im.resize((int(w * s_bg) + 1, int(h * s_bg) + 1)).filter(ImageFilter.GaussianBlur(40))
@@ -274,6 +294,114 @@ def _modificaties(v, bronnen: list, base_url: str, shop_name: str, website: str,
         "music.source": f"{base_url}/static/muziek/{kies_muziek(getattr(v, 'muziek', '') or '', getattr(v, 'stijl', '') or STANDAARD_STIJL)}.mp3"}
 
 
+CLIP_MAX = 30          # eigen filmpje: hoogstens 30 seconden
+CLIP_FOTOS = 3         # met een eigen filmpje: hoogstens 3 foto's erbij
+CLIP_DOEL = 60         # met een eigen filmpje wordt het geheel ongeveer een minuut
+CLIP_MAP = "/tmp/nocturo-clips"
+
+
+def clip_lengte_doel(clip_sec: float, n_fotos: int) -> int:
+    """Hoe lang de stem praat (= hoe lang de film duurt) bij een eigen filmpje."""
+    return int(min(CLIP_DOEL, max(clip_sec + 9 * n_fotos, clip_sec + 4, 15)))
+
+
+def clip_verwerken(pad: str, vol_beeld: bool):
+    """Maakt het eigen filmpje klein en klaar voor de montage: hoogstens 30 sec, zonder eigen geluid, mp4.
+    vol_beeld (stijl Foto vol): een liggend filmpje wordt staand met een wazige achtergrond, zodat er niets
+    wordt afgesneden. Geeft (mp4-bytes, seconden, jpeg van een beeld uit het midden)."""
+    import subprocess
+    import tempfile
+    info = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+                           "stream=width,height:stream_tags=rotate:stream_side_data=rotation:format=duration",
+                           "-of", "json", pad], capture_output=True, text=True, timeout=60)
+    d = json.loads(info.stdout or "{}")
+    st = (d.get("streams") or [{}])[0]
+    w, h = int(st.get("width") or 0), int(st.get("height") or 0)
+    rot = 0
+    try:
+        rot = int(float((st.get("tags") or {}).get("rotate") or 0))
+    except ValueError:
+        pass
+    for sd in st.get("side_data_list") or []:
+        if "rotation" in sd:
+            rot = int(float(sd["rotation"]))
+    if abs(rot) in (90, 270):
+        w, h = h, w
+    if not w or not h:
+        raise RuntimeError("Eigen filmpje kon niet gelezen worden")
+    duur = min(float((d.get("format") or {}).get("duration") or 0) or CLIP_MAX, CLIP_MAX)
+    if vol_beeld and w / h > 0.75:
+        filt = ("[0:v]split[a][b];[a]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,"
+                "boxblur=24:4,eq=brightness=-0.06[bg];[b]scale=972:845:force_original_aspect_ratio=decrease[fg];"
+                "[bg][fg]overlay=(W-w)/2:max(0\\,H*0.30-h/2),fps=30,format=yuv420p[v]")
+    else:
+        filt = ("[0:v]scale=1080:1920:force_original_aspect_ratio=decrease,"
+                "scale=trunc(iw/2)*2:trunc(ih/2)*2,fps=30,format=yuv420p[v]")
+    os.makedirs(CLIP_MAP, exist_ok=True)
+    uit = tempfile.mktemp(suffix=".mp4", dir=CLIP_MAP)
+    try:
+        r = subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", pad, "-t", f"{duur:.2f}", "-filter_complex", filt,
+                            "-map", "[v]", "-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "26",
+                            "-movflags", "+faststart", uit], capture_output=True, text=True, timeout=900)
+        if r.returncode != 0 or not os.path.exists(uit):
+            raise RuntimeError("Eigen filmpje omzetten mislukt: " + (r.stderr or "")[-300:])
+        mp4 = open(uit, "rb").read()
+        beeld = subprocess.run(["ffmpeg", "-v", "error", "-ss", f"{duur / 2:.2f}", "-i", uit, "-frames:v", "1",
+                                "-f", "image2", "-c:v", "mjpeg", "-q:v", "4", "-"], capture_output=True, timeout=60).stdout
+        return mp4, round(duur, 2), beeld
+    finally:
+        for f in (uit,):
+            try:
+                os.remove(f)
+            except OSError:
+                pass
+
+
+def _clip_bron(template_id: str, clip_url: str, clip_sec: float, fotos: list) -> dict:
+    """Sjabloon met het eigen filmpje als eerste scène (vaste lengte, zonder geluid); de foto's verdelen
+    de rest van de tijd. Lege fotovakken gaan eruit, zodat er niets dubbel in beeld komt."""
+    r = requests.get(f"https://api.creatomate.com/v1/templates/{template_id}", headers=_kop(), timeout=30)
+    if r.status_code >= 300:
+        raise RuntimeError(f"Creatomate sjabloon {r.status_code}: {r.text[:200]}")
+    bron = r.json().get("source") or {}
+    vakken = ["image_2", "image_3", "image_4"]
+
+    def zoek(els):
+        for e in els or []:
+            if e.get("type") == "composition" and any(x.get("name") == "product_image" for x in e.get("elements") or []):
+                return e
+            if e.get("type") == "composition":
+                g = zoek(e.get("elements"))
+                if g:
+                    return g
+        return None
+    slides = zoek(bron.get("elements"))
+    if not slides:
+        raise RuntimeError("Sjabloon heeft geen fotovakken")
+    nieuw = []
+    for e in slides["elements"]:
+        if e.get("name") == "product_image":
+            e["type"], e["source"], e["volume"] = "video", clip_url, "0%"
+            e.pop("dynamic", None)
+            e["animations"] = [a for a in e.get("animations", []) if a.get("type") != "scale"]
+            if fotos:
+                e["duration"], e["loop"] = clip_sec, False
+            else:
+                e["loop"] = True          # alleen het filmpje: dat vult de hele film
+            nieuw.append(e)
+        elif e.get("name") in vakken:
+            i = vakken.index(e["name"])
+            if i < len(fotos):
+                e["source"] = fotos[i]
+                e.pop("dynamic", None)
+                nieuw.append(e)
+        else:
+            nieuw.append(e)
+    slides["elements"] = nieuw
+    bron["output_format"] = "mp4"
+    return bron
+
+
 def _kop():
     return {"Authorization": f"Bearer {os.environ['CREATOMATE_API_KEY']}", "Content-Type": "application/json"}
 
@@ -304,7 +432,11 @@ def _render(v, bronnen: list, base_url: str, shop_name: str, website: str, diens
     template_id = STIJLEN.get(getattr(v, "stijl", None) or STANDAARD_STIJL, STIJLEN[STANDAARD_STIJL])
     mods = _modificaties(v, bronnen, base_url, shop_name, website, lang, dienst)
     body = {"modifications": mods}
-    if getattr(v, "echt", False):
+    if getattr(v, "clip", "") and not v.clip.startswith("/"):
+        for k in ("product_image.source", "image_2.source", "image_3.source", "image_4.source"):
+            mods.pop(k, None)
+        body["source"] = _clip_bron(template_id, f"{base_url}/media/{v.clip}", float(v.clip_sec or CLIP_MAX), bronnen)
+    elif getattr(v, "echt", False):
         body["source"] = _video_bron(template_id)
     else:
         body["template_id"] = template_id
@@ -329,8 +461,29 @@ def _start(video_id: int, base_url: str, shop_name: str, website: str):
             from .models import Media as _M2
             _tok = [t for t in v.media_tokens.split(",") if t]
             _med = {m.token: m for m in db.query(_M2).filter(_M2.token.in_(_tok)).all()}
-            v.voiceover, dienst = schrijf_voiceover(v.title, v.description, lang,
-                                                    [(_med[t].mime, _med[t].data) for t in _tok if t in _med], bool(v.price))
+            beelden = [(_med[t].mime, _med[t].data) for t in _tok if t in _med]
+            lengte = None
+            if getattr(v, "clip", "") and v.clip.startswith("/"):
+                # eigen filmpje: klein maken, bewaren als media, upload opruimen
+                pad = v.clip
+                try:
+                    mp4, sec, beeld = clip_verwerken(pad, (getattr(v, "stijl", "") or STANDAARD_STIJL) == "foto")
+                finally:
+                    try:
+                        os.remove(pad)
+                    except OSError:
+                        pass
+                mc = _M2(company_id=v.company_id, mime="video/mp4", data=mp4)
+                db.add(mc)
+                db.flush()
+                v.clip, v.clip_sec = mc.token, sec
+                db.commit()
+                if beeld:
+                    beelden = [("image/jpeg", beeld)] + beelden
+            if getattr(v, "clip", ""):
+                lengte = clip_lengte_doel(float(v.clip_sec or CLIP_MAX), len(_tok))
+            v.voiceover, dienst = schrijf_voiceover(v.title, v.description, lang, beelden, bool(v.price),
+                                                    lengte=lengte, met_clip=bool(getattr(v, "clip", "")))
             if not v.voiceover:
                 raise RuntimeError("Geen voice-overtekst")
             # brede foto's (logo's) eerst staand maken, zodat er niets wordt afgesneden
@@ -444,6 +597,10 @@ def ververs(db, videos):
             continue
         if d.get("status") == "succeeded" and d.get("url"):
             v.status, v.url, v.thumb = "completed", d["url"], d.get("snapshot_url") or ""
+            if getattr(v, "clip", "") and not v.clip.startswith("/"):
+                # het eigen filmpje zit nu in de film; onze kopie mag weg (opslag blijft klein)
+                from .models import Media as _M3
+                db.query(_M3).filter(_M3.token == v.clip).delete()
         elif d.get("status") == "failed":
             v.status, v.error = "failed", str(d.get("error_message") or "Render mislukt")[:500]
     db.commit()
