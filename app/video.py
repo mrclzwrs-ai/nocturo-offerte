@@ -196,8 +196,9 @@ def _klein(data: bytes) -> bytes:
 
 
 def staand_maken(data: bytes):
-    """Brede foto (bijv. een logo) -> staand 1080x1920 met de hele foto erop en een wazige achtergrond.
-    Geeft None terug als de foto al staand of vierkant genoeg is."""
+    """Foto die breder is dan ~3:4 (liggend, maar ook een vierkant logo) -> staand 1080x1920 met de hele
+    foto erop en een wazige achtergrond, zodat er links en rechts niets wordt afgesneden.
+    Geeft None terug als de foto al staand genoeg is (dan vult hij het beeld gewoon)."""
     from io import BytesIO
     from PIL import Image, ImageFilter
     try:
@@ -205,13 +206,13 @@ def staand_maken(data: bytes):
     except Exception:
         return None
     w, h = im.size
-    if not w or not h or w / h <= 1.15:
+    if not w or not h or w / h <= 0.75:
         return None
     W, H = 1080, 1920
     s_bg = max(W / w, H / h)
     bg = im.resize((int(w * s_bg) + 1, int(h * s_bg) + 1)).filter(ImageFilter.GaussianBlur(40))
     bg = bg.crop(((bg.width - W) // 2, (bg.height - H) // 2, (bg.width - W) // 2 + W, (bg.height - H) // 2 + H))
-    s_fg = min(W * 0.92 / w, H * 0.6 / h)
+    s_fg = min(W * 0.9 / w, H * 0.44 / h)  # hoogstens tot net boven de titel
     fg = im.resize((int(w * s_fg), int(h * s_fg)))
     bg.paste(fg, ((W - fg.width) // 2, int(H * 0.30) - fg.height // 2))
     out = BytesIO()
