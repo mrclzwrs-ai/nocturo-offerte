@@ -142,7 +142,7 @@
       {% endif %}
       <h3 style="font-size:17px">{{ v.title }}</h3>
       <div class="mono hint">{{ DATE(v.created_at) }} · {{ v.lang|upper }}{% if v.echt %} · {{ K('v_echt') }}{% endif %}{% if v.stijl and v.created_at and v.created_at.strftime('%Y-%m-%d %H:%M') > '2026-11-25 16:41' %} · {{ K('st_' ~ v.stijl) }}{% endif %}</div>
-      {% if v.status == 'completed' %}<a class="knop" href="/video/{{ v.id }}/download" target="_blank" rel="noopener">{{ K('v_download') }}</a> <a class="knop lijn" href="{{ v.url }}" target="_blank" rel="noopener">{{ K('v_watch') }}</a>
+      {% if v.status == 'completed' %}<button type="button" class="knop deel" data-url="/video/{{ v.id }}/download" data-naam="{{ (v.title or 'filmpje')|replace('"','') }}">{{ K('v_deel') }}</button> <a class="knop lijn" href="{{ v.url }}" target="_blank" rel="noopener">{{ K('v_watch') }}</a>
       {% elif v.status == 'failed' %}<span class="kt-noot" style="color:var(--rood)">{{ K('v_failed') }}</span>
         <form method="post" action="/video/{{ v.id }}/opnieuw"><button class="knop">{{ K('v_retry') }}</button></form>
       {% else %}<span class="kt-noot">{{ K('v_busy_echt') if v.echt else K('v_busy') }}</span>{% endif %}
@@ -166,4 +166,30 @@
 {% endif %}
 {% endif %}
 {% endblock %}
-{% block scripts %}{% if bezig %}{% if zaal and zaal.clips %}<script>window.ZAAL_POLL=20000;</script>{% else %}<script>setTimeout(function(){location.reload()},10000);</script>{% endif %}{% endif %}{% endblock %}
+{% block scripts %}<script>
+/* Bewaren of delen: het iPad/iPhone-deelmenu (Foto's, WhatsApp, iCloud ...). Eerst het filmpje ophalen, dan delen. */
+(function(){
+  var T={bezig:{{ K('v_deel_bezig')|tojson }},klaar:{{ K('v_deel_klaar')|tojson }},fout:{{ K('v_deel_fout')|tojson }},start:{{ K('v_deel')|tojson }}};
+  document.querySelectorAll('.deel').forEach(function(b){
+    var bestand=null;
+    function deel(){
+      if(navigator.canShare&&navigator.canShare({files:[bestand]})){
+        navigator.share({files:[bestand]}).then(function(){b.textContent=T.start;})
+          .catch(function(e){ if(e&&e.name==='AbortError'){b.textContent=T.start;} else {b.textContent=T.klaar;} });
+      } else {
+        var a=document.createElement('a');a.href=URL.createObjectURL(bestand);a.download=bestand.name;document.body.appendChild(a);a.click();a.remove();
+        b.textContent=T.start;
+      }
+    }
+    b.addEventListener('click',function(){
+      if(bestand){deel();return;}
+      b.textContent=T.bezig;b.disabled=true;
+      fetch(b.dataset.url,{credentials:'same-origin'}).then(function(r){if(!r.ok)throw new Error(r.status);return r.blob();})
+        .then(function(blob){
+          var naam=(b.dataset.naam||'filmpje').replace(/[^A-Za-z0-9_-]+/g,'-').replace(/^-+|-+$/g,'').slice(0,60)||'filmpje';
+          bestand=new File([blob],naam+'.mp4',{type:'video/mp4'});b.disabled=false;deel();})
+        .catch(function(){b.disabled=false;b.textContent=T.fout;});
+    });
+  });
+})();
+</script>{% if bezig %}{% if zaal and zaal.clips %}<script>window.ZAAL_POLL=20000;</script>{% else %}<script>setTimeout(function(){location.reload()},10000);</script>{% endif %}{% endif %}{% endblock %}
