@@ -314,3 +314,8 @@ input,textarea,select{background:#FCFBF8}
 .nav a{white-space:nowrap;color:#3F4B55}
 .merk span{white-space:nowrap}
 @media(max-width:1300px){.klokjes{display:none}}
+
+/* Terugknop: de kantoor-app op het beginscherm heeft geen terugknop van de browser */
+.terugknop{display:inline-flex;align-items:center;gap:4px;background:none;border:1px solid var(--lijn);color:var(--tekst);border-radius:8px;padding:6px 12px;font:600 15px var(--mono,inherit);cursor:pointer;flex-shrink:0}
+.terugknop:active{transform:scale(.97)}
+@media (max-width:600px){.terugknop span{display:none}.terugknop{padding:6px 10px;font-size:18px}}

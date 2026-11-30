@@ -142,6 +142,7 @@ TEKSTEN = {
     "requested_note": ["We nemen contact met je op.", "We will contact you.", "Wir melden uns bei Ihnen.",
                        "Nous vous contacterons.", "Nos pondremos en contacto contigo."],
     "per_month": ["per maand", "per month", "pro Monat", "par mois", "al mes"],
+    "terug": ["Terug", "Back", "Zurück", "Retour", "Atrás"],
     "plus_vat": ["+ btw", "+ VAT", "+ MwSt.", "+ TVA", "+ IVA"],
     "maten_titel": ["Kies hoeveel je kantoor voor je doet", "Choose how much your office does for you",
                     "Wählen Sie, wie viel Ihr Büro für Sie erledigt", "Choisissez ce que votre bureau fait pour vous",
