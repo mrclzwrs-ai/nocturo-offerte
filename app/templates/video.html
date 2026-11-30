@@ -101,6 +101,21 @@
           <button type="button" class="speel" data-src="/static/muziek/{{ m.key }}.mp3" aria-label="{{ K('v_music_play') }}">▶</button></label>
         {% endfor %}
       </div>
+      <script>
+      (function(){ /* ▶ laat een muziekje vooraf horen; nog een keer tikken = stoppen; een ander kiezen stopt het vorige */
+        var a=new Audio(), knop=null;
+        function stop(){ a.pause(); if(knop){ knop.textContent='▶'; knop=null; } }
+        document.querySelectorAll('.muzieklijst .speel').forEach(function(b){
+          b.addEventListener('click',function(e){ e.preventDefault(); e.stopPropagation();
+            if(knop===b){ stop(); return; }
+            stop(); a.src=b.dataset.src; a.currentTime=0;
+            a.play().then(function(){ knop=b; b.textContent='⏸'; }).catch(function(){ b.textContent='▶'; });
+          });
+        });
+        a.addEventListener('ended',stop);
+        var f=document.querySelector('.muzieklijst'); f=f&&f.closest('form'); if(f) f.addEventListener('submit',stop);
+      })();
+      </script>
       <div class="hint">{{ K('mz_rechten') }}</div>
       <div class="hint">{{ K('mz_opmaat') }} <a href="mailto:info@nocturoapps.com?subject={{ K('mz_opmaat_onderwerp')|urlencode }}">info@nocturoapps.com</a></div>
     </div>
