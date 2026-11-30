@@ -433,7 +433,7 @@ def kantoor(request: Request, db=Depends(get_db)):
     if zichtbaar:
         kaarten = [x for x in kaarten if x["key"] in zichtbaar]
     vriend = K.is_vriend(subs)
-    cr_actief = (subs.get("controlroom") and subs["controlroom"].status == "actief") or vriend
+    cr_actief = bool(K.maat_van(subs))
     for x in kaarten:  # de hele control room of de beheerder: alles staat aan
         if (cr_actief or is_admin_of(c)) and x["key"] != "pling" and x["status"] not in ("actief", "proef"):
             x["status"] = "actief"
@@ -445,7 +445,8 @@ def kantoor(request: Request, db=Depends(get_db)):
     cr = subs.get("controlroom")
     return render(request, "kantoor.html", c, lang, kaarten=kaarten, actief=actief, gehuurd=gehuurd,
                   totaal=totaal, cr=cr, prijs_cr=K.PRIJS_CONTROLROOM, prijs_los=K.PRIJS_LOS,
-                  dagen=c.trial_days_left(), vriend=vriend, beheerder=beheerder)
+                  dagen=c.trial_days_left(), vriend=vriend, beheerder=beheerder,
+                  maten=K.MATEN, mijn_maat=K.maat_van(subs), maat_wacht=K.maat_aangevraagd(subs))
 
 
 def _meld_aan_marcel(company, app_key: str):
@@ -460,6 +461,7 @@ def _meld_aan_marcel(company, app_key: str):
         msg["To"] = ADMIN_EMAIL
         msg["Reply-To"] = company.email
         naam = {a["key"]: a["name"] for a in K.APPS}.get(app_key) or {
+            m["key"]: f"Control Room {m['name']} (€{m['price']:.0f} per maand + btw)" for m in K.MATEN}.get(app_key) or {
             "videoplus": "Video Ads Plus (40 filmpjes)", "extra10": "10 extra filmpjes (eenmalig)"}.get(app_key, "de hele control room")
         msg["Subject"] = f"Nocturo: {company.name} wil {naam} huren"
         msg.set_content(f"{company.name} ({company.email}) heeft in het kantoor gevraagd om {naam}.\n\n"
@@ -506,11 +508,19 @@ def heeft_app(db, c, key: str) -> bool:
     if is_admin_of(c):
         return True
     subs = subs_van(db, c)
-    if K.is_vriend(subs):
-        return True
-    if subs.get("controlroom") and subs["controlroom"].status == "actief":
+    if K.maat_van(subs):   # elke maat (en een vriend) heeft alle afdelingen
         return True
     return bool(subs.get(key) and subs[key].status == "actief")
+
+
+def maat_van(db, c):
+    """De maat (Basis/Plus/Pro) van deze klant, of None. De beheerder en vrienden krijgen Pro."""
+    return K.maat_van(subs_van(db, c), gratis=is_admin_of(c))
+
+
+def _filmpjes(db, c):
+    m = maat_van(db, c)
+    return m["filmpjes"] if m else None
 
 
 def video_plus(db, c) -> bool:
@@ -523,6 +533,7 @@ STRIPE_LINKS = {
     "search": "STRIPE_LINK_APP", "offerte": "STRIPE_LINK_APP", "pling": "STRIPE_LINK_APP",
     "video": "STRIPE_LINK_VIDEO", "videoplus": "STRIPE_LINK_PLUS",
     "controlroom": "STRIPE_LINK_CONTROLROOM", "extra10": "STRIPE_LINK_EXTRA10",
+    "basis": "STRIPE_LINK_CR_BASIS", "plus": "STRIPE_LINK_CR_PLUS", "pro": "STRIPE_LINK_CR_PRO",
 }
 
 
@@ -581,7 +592,7 @@ def video_page(request: Request, db=Depends(get_db)):
     actief = heeft_app(db, c, "video")
     videos = db.query(Video).filter(Video.company_id == c.id).order_by(Video.created_at.desc()).limit(60).all()
     VA.ververs(db, videos)
-    over, limiet = VA.tegoed(db, c.id, actief, video_plus(db, c))
+    over, limiet = VA.tegoed(db, c.id, actief, video_plus(db, c), _filmpjes(db, c))
     bezig = any(v.status in ("pending", "processing") for v in videos)
     qp = request.query_params
     vooraf = {"titel": qp.get("titel", "")[:120], "omschrijving": qp.get("omschrijving", "")[:2000],
@@ -600,7 +611,7 @@ async def video_nieuw(request: Request, title: str = Form(...), price: str = For
     if c.is_demo:
         return go("/aanmelden")
     actief = heeft_app(db, c, "video")
-    over, _ = VA.tegoed(db, c.id, actief, video_plus(db, c))
+    over, _ = VA.tegoed(db, c.id, actief, video_plus(db, c), _filmpjes(db, c))
     if over <= 0:
         flash(request, K.k("v_limit" if actief else "v_trial_over", lang), "fout")
         return go("/video")
@@ -688,7 +699,7 @@ def video_opnieuw(vid: int, request: Request, db=Depends(get_db)):
     if not v or v.company_id != c.id or v.status != "failed":
         return go("/video")
     actief = heeft_app(db, c, "video")
-    over, _ = VA.tegoed(db, c.id, actief, video_plus(db, c))
+    over, _ = VA.tegoed(db, c.id, actief, video_plus(db, c), _filmpjes(db, c))
     if over < (VA.ECHT_KOST if v.echt else 1):
         flash(request, K.k("v_limit" if actief else "v_trial_over", lang), "fout")
         return go("/video")
@@ -715,7 +726,9 @@ def check_tegoed(db, c) -> tuple[int, int]:
     if actief:
         nu = datetime.utcnow()
         n = q.filter(WebsiteCheck.created_at >= datetime(nu.year, nu.month, 1)).count()
-        return max(0, WC.PER_MAAND - n), WC.PER_MAAND
+        m = maat_van(db, c)
+        per = m["checks"] if m else WC.PER_MAAND
+        return max(0, per - n), per
     return max(0, WC.PROEF - q.count()), WC.PROEF
 
 
@@ -818,10 +831,12 @@ async def search_save(request: Request, db=Depends(get_db)):
         p.smtp_port = 465
     p.landen = ",".join(x for x in form.getlist("landen") if x in SA.LANDEN) or "NL,BE"
     p.niche = (form.get("niche") or "").strip()[:255]
+    m = maat_van(db, c)
+    hoogst = m["mails"] if m else 10
     try:
-        p.per_dag = max(1, min(SA.MAX_PER_DAG, int(form.get("per_dag") or SA.MAX_PER_DAG)))
+        p.per_dag = max(1, min(hoogst, int(form.get("per_dag") or hoogst)))
     except ValueError:
-        p.per_dag = SA.MAX_PER_DAG
+        p.per_dag = hoogst
     p.aan = form.get("aan") == "1"
     db.commit()
     flash(request, K.k("s_saved", lang))
@@ -863,6 +878,12 @@ def cron_dagelijks(db=Depends(get_db)):
     for x in db.query(Company).filter(Company.is_active == True, Company.is_demo == False).all():  # noqa: E712
         if heeft_app(db, x, "search"):
             actief.add(x.id)
+            # nooit meer mails per dag dan de maat toestaat (ook na overstappen naar een kleinere maat)
+            m = maat_van(db, x)
+            p = db.query(SAProfiel).filter(SAProfiel.company_id == x.id).first()
+            if m and p and (p.per_dag or 0) > m["mails"]:
+                p.per_dag = m["mails"]
+                db.commit()
     return {"gestart": SA.dagelijkse_ronde(actief)}
 
 
@@ -1261,7 +1282,8 @@ def admin_page(request: Request, db=Depends(get_db)):
     subs = {}
     for s_ in db.query(AppSub).all():
         subs.setdefault(s_.company_id, {})[s_.app] = s_.status
-    apps = [(a["key"], a["name"]) for a in K.APPS] + [("videoplus", "Video Ads Plus (40)"), ("controlroom", "Control room"),
+    apps = [(m["key"], f"Maat {m['name']} (€{m['price']:.0f})") for m in K.MATEN] + \
+        [(a["key"], a["name"]) for a in K.APPS] + [("videoplus", "Video Ads Plus (40)"), ("controlroom", "Control room (oud)"),
                                                        (K.VRIEND, "Vriendenaccount (alles gratis)")]
     return render(request, "admin.html", c, c.lang, companies=companies, counts=counts, now=datetime.utcnow(),
                   subs=subs, apps=apps)
@@ -1428,6 +1450,9 @@ def klanten_page(request: Request, db=Depends(get_db)):
 
 
 def _kl_max(db, c):
+    m = maat_van(db, c)
+    if m:
+        return m["plannen"]
     return KLT.MAX_PLUS if video_plus(db, c) else KLT.MAX_PER_MAAND
 
 

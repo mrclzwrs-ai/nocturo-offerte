@@ -105,10 +105,11 @@ def extra_deze_maand(db, company_id) -> int:
                                                                    VideoExtra.maand == maand).all())
 
 
-def tegoed(db, company_id, actief: bool, plus: bool = False) -> tuple[int, int]:
-    """(nog over, limiet). Plus = 40 per maand; bijgekochte pakketten tellen deze maand mee."""
+def tegoed(db, company_id, actief: bool, plus: bool = False, per_maand: int | None = None) -> tuple[int, int]:
+    """(nog over, limiet). per_maand = het aantal van de maat (Basis/Plus/Pro); anders de oude regeling
+    (Plus = 40 per maand). Bijgekochte pakketten tellen deze maand mee."""
     if actief:
-        limiet = (40 if plus else PER_MAAND) + extra_deze_maand(db, company_id)
+        limiet = (per_maand or (40 if plus else PER_MAAND)) + extra_deze_maand(db, company_id)
         return max(0, limiet - gebruikt_deze_maand(db, company_id)), limiet
     return max(0, PROEF - gebruikt_totaal(db, company_id)), PROEF
 

@@ -24,7 +24,37 @@ APPS = [
     {"key": "video", "name": "Video Ads", "price": 29.0, "url": "/video"},
     {"key": "pling", "name": "Pling", "price": 12.5, "url": "https://nocturoapps.com/pling/"},
 ]
-APP_KEYS = [a["key"] for a in APPS] + ["controlroom", "videoplus"]
+# De drie maten van de Control Room (30 nov 2026). Prijzen zonder btw; de btw komt er bovenop.
+# Elke maat geeft alle afdelingen; het verschil is hoeveel werk het kantoor per maand doet.
+MATEN = [
+    {"key": "basis", "name": "Basis", "price": 49.0, "filmpjes": 15, "mails": 5, "plannen": 1, "checks": 4},
+    {"key": "plus", "name": "Plus", "price": 99.0, "filmpjes": 40, "mails": 10, "plannen": 3, "checks": 4},
+    {"key": "pro", "name": "Pro", "price": 149.0, "filmpjes": 100, "mails": 25, "plannen": 10, "checks": 10},
+]
+MAAT_KEYS = [m["key"] for m in MATEN]
+APP_KEYS = [a["key"] for a in APPS] + ["controlroom", "videoplus"] + MAAT_KEYS
+
+
+def maat_van(subs: dict, gratis: bool = False):
+    """De maat die een klant huurt (dict uit MATEN), of None. Vrienden en de beheerder krijgen Pro.
+    Wie nog de oude control room (€49) heeft, telt als Basis."""
+    if gratis or is_vriend(subs):
+        return MATEN[-1]
+    for m in reversed(MATEN):
+        x = subs.get(m["key"])
+        if x and x.status == "actief":
+            return m
+    if subs.get("controlroom") and subs["controlroom"].status == "actief":
+        return MATEN[0]
+    return None
+
+
+def maat_aangevraagd(subs: dict):
+    for m in MATEN:
+        x = subs.get(m["key"])
+        if x and x.status == "aangevraagd":
+            return m
+    return None
 # Welke apps een klant in zijn kantoor ziet, naar wie hij verkoopt
 DOELGROEP_APPS = {
     "b2b": ["search", "offerte", "video"],
@@ -74,6 +104,9 @@ def kaarten(company, subs: dict):
 def maandbedrag(company, subs: dict) -> float:
     if is_vriend(subs):
         return 0.0
+    m = maat_van(subs)
+    if m:
+        return m["price"]
     if subs.get("controlroom") and subs["controlroom"].status == "actief":
         return PRIJS_CONTROLROOM
     tot = 0.0
@@ -109,6 +142,26 @@ TEKSTEN = {
     "requested_note": ["We nemen contact met je op.", "We will contact you.", "Wir melden uns bei Ihnen.",
                        "Nous vous contacterons.", "Nos pondremos en contacto contigo."],
     "per_month": ["per maand", "per month", "pro Monat", "par mois", "al mes"],
+    "plus_vat": ["+ btw", "+ VAT", "+ MwSt.", "+ TVA", "+ IVA"],
+    "maten_titel": ["Kies hoeveel je kantoor voor je doet", "Choose how much your office does for you",
+                    "Wählen Sie, wie viel Ihr Büro für Sie erledigt", "Choisissez ce que votre bureau fait pour vous",
+                    "Elige cuánto hace tu oficina por ti"],
+    "maten_uitleg": ["Elke maat geeft je alle afdelingen. Het verschil is hoeveel werk ze per maand doen.",
+                     "Every plan gives you all departments. The difference is how much work they do each month.",
+                     "Jeder Tarif enthält alle Abteilungen. Der Unterschied ist, wie viel sie pro Monat erledigen.",
+                     "Chaque formule inclut tous les services. La différence, c'est le volume de travail par mois.",
+                     "Cada plan incluye todos los departamentos. La diferencia es cuánto trabajo hacen al mes."],
+    "maat_filmpjes": ["{n} filmpjes per maand", "{n} videos a month", "{n} Videos pro Monat", "{n} vidéos par mois", "{n} vídeos al mes"],
+    "maat_mails": ["{n} mails per dag naar nieuwe klanten", "{n} emails a day to new customers", "{n} E-Mails pro Tag an Neukunden",
+                   "{n} e-mails par jour à de nouveaux clients", "{n} correos al día a nuevos clientes"],
+    "maat_plannen": ["{n} verkoopplan per maand", "{n} sales plan a month", "{n} Verkaufsplan pro Monat", "{n} plan de vente par mois", "{n} plan de ventas al mes"],
+    "maat_plannen_n": ["{n} verkoopplannen per maand", "{n} sales plans a month", "{n} Verkaufspläne pro Monat", "{n} plans de vente par mois", "{n} planes de ventas al mes"],
+    "maat_rest": ["Offertes en website-checks inbegrepen", "Quotes and website checks included", "Angebote und Website-Checks inklusive",
+                  "Devis et analyses de site inclus", "Presupuestos y análisis web incluidos"],
+    "maat_kies": ["Kies {n}", "Choose {n}", "{n} wählen", "Choisir {n}", "Elegir {n}"],
+    "maat_jouw": ["Jouw maat", "Your plan", "Ihr Tarif", "Votre formule", "Tu plan"],
+    "maat_groter": ["Overstappen naar {n}", "Switch to {n}", "Zu {n} wechseln", "Passer à {n}", "Cambiar a {n}"],
+    "maat_inbegrepen": ["Zit in elke maat", "Included in every plan", "In jedem Tarif enthalten", "Inclus dans chaque formule", "Incluido en cada plan"],
     "videos15": ["15 filmpjes", "15 videos", "15 Videos", "15 vidéos", "15 vídeos"],
     "pling_price": ["Eerste jaar gratis · daarna {p} per maand", "First year free · then {p} per month",
                     "Erstes Jahr kostenlos · danach {p} pro Monat", "Première année gratuite · puis {p} par mois",
@@ -374,11 +427,12 @@ TEKSTEN.update({
                     "10 vidéos en plus · 25 € une fois", "10 vídeos extra · 25 € una vez"],
     "v_plus_btn": ["Video Ads Plus · 40 per maand voor € 59", "Video Ads Plus · 40 a month for € 59", "Video Ads Plus · 40 pro Monat für € 59",
                    "Video Ads Plus · 40 par mois pour 59 €", "Video Ads Plus · 40 al mes por 59 €"],
-    "v_meer_hint": ["Met Plus betaal je per filmpje het minst. Extra filmpjes gelden voor deze maand.",
-                    "Plus gives you the lowest price per video. Extra videos are for this month.",
-                    "Mit Plus zahlen Sie pro Video am wenigsten. Extra-Videos gelten für diesen Monat.",
-                    "Avec Plus, chaque vidéo vous coûte le moins cher. Les vidéos en plus valent pour ce mois-ci.",
-                    "Con Plus pagas menos por vídeo. Los vídeos extra valen para este mes."],
+    "v_meer_hint": ["Met een grotere maat betaal je per filmpje het minst. Extra filmpjes gelden voor deze maand.",
+                    "A bigger plan gives you the lowest price per video. Extra videos are for this month.",
+                    "Mit einem größeren Tarif zahlen Sie pro Video am wenigsten. Extra-Videos gelten für diesen Monat.",
+                    "Une formule plus grande vous donne le meilleur prix par vidéo. Les vidéos en plus valent pour ce mois-ci.",
+                    "Con un plan mayor pagas menos por vídeo. Los vídeos extra valen para este mes."],
+    "v_grotere_maat": ["Grotere maat kiezen", "Choose a bigger plan", "Größeren Tarif wählen", "Choisir une formule plus grande", "Elegir un plan mayor"],
     "v_plus_aan": ["Je hebt Video Ads Plus: 40 filmpjes per maand.", "You have Video Ads Plus: 40 videos a month.",
                    "Sie haben Video Ads Plus: 40 Videos pro Monat.", "Vous avez Video Ads Plus : 40 vidéos par mois.",
                    "Tienes Video Ads Plus: 40 vídeos al mes."],
@@ -551,7 +605,7 @@ TEKSTEN.update({
     "kl_doeltaal_uitleg": ["Het advies krijg je in je eigen taal; de berichten, het voorstel en de filmpjes in de taal van je klanten.", "You get the advice in your own language; posts, proposal and videos in your customers' language.", "Die Beratung erhalten Sie in Ihrer Sprache; Beiträge, Vorschlag und Videos in der Sprache Ihrer Kunden.", "Les conseils sont dans votre langue ; messages, proposition et vidéos dans celle de vos clients.", "El consejo, en tu idioma; los mensajes, la propuesta y los vídeos, en el idioma de tus clientes."],
     "kl_berichten": ["Kant-en-klare berichten", "Ready-made posts", "Fertige Beiträge", "Messages prêts à l'emploi", "Mensajes listos para usar"],
     "kl_zoplaats": ["Zo plaats je het:", "How to post it:", "So veröffentlichen Sie es:", "Comment le publier :", "Cómo publicarlo:"],
-    "kl_limiet": ["Je hebt deze maand al {n} analyses laten maken, het maximum van je abonnement. Meer nodig? Met Plus krijg je er 25 per maand.", "You've used all {n} analyses of your plan this month. Need more? Plus gives you 25 per month.", "Sie haben alle {n} Analysen Ihres Abos diesen Monat genutzt. Mehr nötig? Mit Plus erhalten Sie 25 pro Monat.", "Vous avez utilisé les {n} analyses de votre abonnement ce mois-ci. Besoin de plus ? Plus en offre 25 par mois.", "Has usado los {n} análisis de tu plan este mes. ¿Necesitas más? Con Plus tienes 25 al mes."],
+    "kl_limiet": ["Je hebt deze maand al {n} verkoopplan(nen) laten maken, het maximum van je maat. Meer nodig? Kies in je kantoor een grotere maat.", "You've used all {n} sales plan(s) of your plan this month. Need more? Choose a bigger plan in your office.", "Sie haben alle {n} Verkaufspläne Ihres Tarifs diesen Monat genutzt. Mehr nötig? Wählen Sie in Ihrem Büro einen größeren Tarif.", "Vous avez utilisé les {n} plan(s) de vente de votre formule ce mois-ci. Besoin de plus ? Choisissez une formule plus grande dans votre bureau.", "Has usado los {n} plan(es) de ventas de tu plan este mes. ¿Necesitas más? Elige un plan mayor en tu oficina."],
     "kl_teller": ["Nog {o} van {n} analyses deze maand", "{o} of {n} analyses left this month", "Noch {o} von {n} Analysen diesen Monat", "Encore {o} analyses sur {n} ce mois-ci", "Quedan {o} de {n} análisis este mes"],
     "kl_diepte": ["Hoe diep moet het team zoeken?", "How deep should the team dig?", "Wie gründlich soll das Team suchen?", "Quelle profondeur d'analyse ?", "¿Con qué profundidad?"],
     "kl_snel": ["Snel", "Quick", "Schnell", "Rapide", "Rápido"],

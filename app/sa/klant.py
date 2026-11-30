@@ -21,7 +21,7 @@ from . import outreach_core as oc
 
 LIJST_URL = "https://raw.githubusercontent.com/mrclzwrs-ai/Shopify-outreach-app/main/shopify_winkels.txt"
 LIJST_PAD = os.path.join(os.path.dirname(os.path.abspath(__file__)), "shopify_winkels.txt")
-MAX_PER_DAG = 10
+MAX_PER_DAG = 25   # absolute bovengrens; per klant geldt het aantal van zijn maat (Basis 5, Plus 10, Pro 25)
 LANDEN = ["NL", "BE", "DE", "UK", "US", "ES"]
 
 TAALNAAM = {"NL": "Nederlands", "EN": "Engels", "DE": "Duits", "ES": "Spaans"}

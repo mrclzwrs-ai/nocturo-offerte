@@ -62,8 +62,7 @@
     <p>{{ K('desc_' ~ a.key) }}</p>
     <div class="mono kt-prijs">
       {% if a.key == 'pling' %}{{ K('pling_price', p=MONEY(a.price)) }}
-      {% elif a.key == 'video' %}{{ MONEY(a.price) }} {{ K('per_month') }} · {{ K('videos15') }}
-      {% else %}{{ MONEY(a.price) }} {{ K('per_month') }}{% endif %}
+      {% else %}{{ K('maat_inbegrepen') }}{% endif %}
     </div>
     <div class="kt-knoppen">
       {% if aan and a.url %}
@@ -75,32 +74,41 @@
       {% elif a.status == 'pilot' %}
         <a class="knop lijn oranje" href="{{ a.url }}" target="_blank" rel="noopener">{{ K('join_pilot') }}</a>
       {% elif a.key == 'video' %}
-        <div style="display:flex;gap:10px">
-          <a class="knop lijn" style="flex:1" href="/video">{{ K('try') }}</a>
-          <form method="post" action="/kantoor/huur/video" style="flex:1"><button class="knop oranjevol" style="width:100%">{{ K('rent') }}</button></form>
-        </div>
+        <a class="knop lijn" href="/video">{{ K('try') }}</a>
       {% else %}
-        <form method="post" action="/kantoor/huur/{{ a.key }}"><button class="knop oranjevol">{{ K('rent') }}</button></form>
+        <span class="kt-noot">{{ K('maat_inbegrepen') }}</span>
       {% endif %}
     </div>
   </section>
 {% endfor %}
 </div>
 
-{% if not vriend %}
-<section class="paneel kt-cr">
-  <div>
-    <h2>{{ K('control_title') }}</h2>
-    <p>{{ K('control_text') }} <b class="mono oranjetekst">{{ MONEY(prijs_cr) }} {{ K('per_month') }}</b>
-      <span class="hint">({{ K('loose', p=MONEY(prijs_los)) }})</span></p>
+{% if not vriend and not beheerder %}
+<section class="paneel">
+  <h2 style="margin:0 0 4px">{{ K('maten_titel') }}</h2>
+  <p class="hint" style="margin:0 0 14px">{{ K('maten_uitleg') }}</p>
+  <div class="kt-apps">
+  {% for m in maten %}
+    {% set is_mijn = mijn_maat and mijn_maat.key == m.key %}
+    <section class="kt-app {{ 'aan' if is_mijn else 'uit' }}">
+      {% if is_mijn %}<div class="kt-st st-actief"><i></i>{{ K('maat_jouw') }}</div>
+      {% elif maat_wacht and maat_wacht.key == m.key %}<div class="kt-st st-aangevraagd"><i></i>{{ K('st_aangevraagd') }}</div>{% endif %}
+      <h3 style="margin:6px 0">{{ m.name }}</h3>
+      <div class="mono kt-prijs"><b class="oranjetekst">{{ MONEY(m.price) }}</b> {{ K('per_month') }} {{ K('plus_vat') }}</div>
+      <p style="margin:8px 0">{{ K('maat_filmpjes', n=m.filmpjes) }}<br>{{ K('maat_mails', n=m.mails) }}<br>
+        {{ K('maat_plannen' if m.plannen == 1 else 'maat_plannen_n', n=m.plannen) }}<br><span class="hint">{{ K('maat_rest') }}</span></p>
+      <div class="kt-knoppen">
+      {% if is_mijn %}
+        <span class="kt-noot">{{ K('st_actief') }}</span>
+      {% elif maat_wacht and maat_wacht.key == m.key %}
+        <span class="kt-noot">{{ K('requested_note') }}</span>
+      {% else %}
+        <form method="post" action="/kantoor/huur/{{ m.key }}"><button class="knop oranjevol">{{ K('maat_groter' if mijn_maat else 'maat_kies', n=m.name) }}</button></form>
+      {% endif %}
+      </div>
+    </section>
+  {% endfor %}
   </div>
-  {% if cr and cr.status == 'actief' %}
-    <span class="kt-st st-actief"><i></i>{{ K('st_actief') }}</span>
-  {% elif cr and cr.status == 'aangevraagd' %}
-    <span class="kt-noot">{{ K('st_aangevraagd') }} · {{ K('requested_note') }}</span>
-  {% else %}
-    <form method="post" action="/kantoor/huur/controlroom"><button class="knop">{{ K('rent_all') }}</button></form>
-  {% endif %}
 </section>
 {% endif %}
 
@@ -120,8 +128,8 @@
       <div class="kt-gegevens"><span>{{ K('admin_acc') }}</span><b class="mono">{{ K('free') }}</b></div>
     {% elif vriend %}
       <div class="kt-gegevens"><span>{{ K('friend') }}</span><b class="mono">{{ K('free') }}</b></div>
-    {% elif cr and cr.status == 'actief' %}
-      <div class="kt-gegevens"><span>{{ K('control_title') }}</span><b class="mono">{{ MONEY(prijs_cr) }}</b></div>
+    {% elif mijn_maat %}
+      <div class="kt-gegevens"><span>Control Room {{ mijn_maat.name }}</span><b class="mono">{{ MONEY(mijn_maat.price) }} {{ K('plus_vat') }}</b></div>
     {% elif gehuurd %}
       <div class="kt-gegevens">
         {% for a in gehuurd %}<span>{{ a.name }}</span><b class="mono">{{ MONEY(a.price) }}</b>{% endfor %}
@@ -129,7 +137,7 @@
     {% else %}
       <p class="hint">{{ K('nothing_yet') }}</p>
     {% endif %}
-    <div class="kt-gegevens kt-totaal"><span>{{ K('total') }}</span><b class="mono oranjetekst">{{ MONEY(totaal) }}</b></div>
+    <div class="kt-gegevens kt-totaal"><span>{{ K('total') }}</span><b class="mono oranjetekst">{{ MONEY(totaal) }}{% if totaal %} {{ K('plus_vat') }}{% endif %}</b></div>
     {% if vriend and not beheerder %}<p class="hint">{{ K('friend_note') }}</p>{% endif %}
   </section>
 </div>
