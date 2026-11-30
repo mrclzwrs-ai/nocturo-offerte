@@ -13,7 +13,7 @@
   </div>
   <div class="knoppen">
     <button class="knop groot" {{ 'disabled' if c.is_demo or not mail_ok }}>✉ {{ T('send_now') }}</button>
-    <a class="knop lijn" href="/offerte/{{ q.id }}/pdf">⤓ {{ T('download_pdf') }}</a>
+    <a class="knop lijn" href="/offerte/{{ q.id }}/pdf" target="_blank" rel="noopener">⤓ {{ T('download_pdf') }}</a>
     {% if not mail_ok or c.is_demo %}
     <a class="knop lijn" href="mailto:{{ q.customer_email }}?subject={{ subject|urlencode }}&body={{ body|urlencode }}">{{ T('send') }} (mail-app)</a>
     {% endif %}

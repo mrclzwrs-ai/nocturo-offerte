@@ -54,7 +54,7 @@
       <div class="knoppen">
         <button class="knop groot" name="action" value="akkoord">✓ {{ T('accept') }}</button>
         <button class="knop lijn" name="action" value="afgewezen">{{ T('decline') }}</button>
-        <a class="knop lijn" href="/q/{{ q.token }}/pdf" style="margin-left:auto">⤓ PDF</a>
+        <a class="knop lijn" href="/q/{{ q.token }}/pdf" target="_blank" rel="noopener" style="margin-left:auto">⤓ PDF</a>
       </div>
     </form>
   {% endif %}
