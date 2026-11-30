@@ -208,39 +208,96 @@ def _klein(data: bytes) -> bytes:
         return data
 
 
-def staand_maken(data: bytes):
-    """Foto die breder is dan ~3:4 (liggend, maar ook een vierkant logo) -> staand 1080x1920 met de hele
-    foto erop en een wazige achtergrond, zodat er links en rechts niets wordt afgesneden.
-    Geeft None terug als de foto al staand genoeg is (dan vult hij het beeld gewoon)."""
+def _open_rechtop(data: bytes):
+    """Opent een foto en zet hem rechtop (iPhone/iPad bewaren de draai apart). Geeft (beeld, was_gedraaid)."""
     from io import BytesIO
-    from PIL import Image, ImageFilter, ImageOps
+    from PIL import Image, ImageOps
+    ruw = Image.open(BytesIO(data))
+    draai = (ruw.getexif() or {}).get(0x0112, 1) not in (None, 1)
+    return ImageOps.exif_transpose(ruw).convert("RGB"), draai
+
+
+def _jpeg(im, q=90) -> bytes:
+    from io import BytesIO
+    out = BytesIO()
+    im.save(out, "JPEG", quality=q)
+    return out.getvalue()
+
+
+def onderwerpen(beelden: list) -> list:
+    """Claude kijkt naar elk beeld: is het een gewone foto (dan bijsnijden rond het onderwerp) of een logo/tekst
+    (dan heel laten)? En waar staat het belangrijkste (gezicht, anders het product)? Geeft per beeld
+    {"soort": "foto"|"tekst", "x": 0-100, "y": 0-100}. Bij twijfel: foto, midden."""
+    std = [{"soort": "foto", "x": 50, "y": 40} for _ in beelden]
+    if not beelden:
+        return std
     try:
-        ruw = Image.open(BytesIO(data))
-        draai = (ruw.getexif() or {}).get(0x0112, 1) not in (None, 1)   # iPhone-foto's: "zo draaien" staat apart
-        im = ImageOps.exif_transpose(ruw).convert("RGB")
+        import base64
+        from .ai import _client, MODEL
+        inhoud = [{"type": "text", "text": (
+            f"Hier zijn {len(beelden)} beelden voor een staand reclamefilmpje (9:16). Geef voor elk beeld, in dezelfde volgorde:\n"
+            "- soort: \"tekst\" als het een logo, flyer, screenshot of beeld met belangrijke tekst is waar niets van af mag; anders \"foto\".\n"
+            "- x en y: waar het belangrijkste onderwerp staat, in procenten van links en van boven (0-100). "
+            "Staat er een persoon op, neem dan het gezicht. Anders het product of het belangrijkste ding.\n"
+            "Antwoord ALLEEN met een JSON-lijst, bijvoorbeeld: [{\"soort\":\"foto\",\"x\":42,\"y\":30}]")}]
+        for mime, data in beelden:
+            inhoud.append({"type": "image", "source": {"type": "base64", "media_type": "image/jpeg",
+                                                        "data": base64.b64encode(_klein(data)).decode()}})
+        msg = _client().messages.create(model=MODEL, max_tokens=800, messages=[{"role": "user", "content": inhoud}])
+        tekst = "".join(b.text for b in msg.content if getattr(b, "type", "") == "text")
+        lijst = json.loads(tekst[tekst.index("["): tekst.rindex("]") + 1])
+        uit = []
+        for k, std_i in zip(list(lijst) + [None] * len(beelden), std):
+            if not isinstance(k, dict):
+                uit.append(std_i)
+                continue
+            x = min(100.0, max(0.0, float(k.get("x", 50))))
+            y = min(100.0, max(0.0, float(k.get("y", 40))))
+            uit.append({"soort": "tekst" if str(k.get("soort", "")).lower() == "tekst" else "foto", "x": x, "y": y})
+        return uit[:len(beelden)]
+    except Exception as ex:
+        print("Onderwerp bepalen mislukt, midden gebruikt:", ex)
+        return std
+
+
+def foto_klaarmaken(data: bytes, vol_beeld: bool, info: dict | None = None):
+    """Maakt een foto klaar voor het staande filmpje. Geeft nieuwe jpeg-bytes, of None als hij zo goed is.
+    - Altijd: rechtop zetten (iPhone/iPad).
+    - Stijl Foto vol (beeldvullend) en de foto is breder dan 3:4:
+        gewone foto -> staand bijsnijden rond het onderwerp (gezicht/product), scherp en schermvullend;
+        logo/tekst  -> de hele foto op een rustige effen achtergrond (niets afsnijden, geen wazige kopie).
+    - Stijl Luxe / Strak licht: die zetten de foto zelf heel in een kader, dus alleen rechtop zetten."""
+    try:
+        im, draai = _open_rechtop(data)
     except Exception:
         return None
     w, h = im.size
     if not w or not h:
         return None
-    if w / h <= 0.75:
+    if not vol_beeld or w / h <= 0.75:
         if not draai:
             return None
-        # staande foto die alleen via de draai-aanwijzing rechtop staat: rechtop opslaan, anders ligt hij op zijn kant
         im.thumbnail((1600, 2400))
-        out = BytesIO()
-        im.save(out, "JPEG", quality=90)
-        return out.getvalue()
+        return _jpeg(im)
+    info = info or {"soort": "foto", "x": 50, "y": 40}
     W, H = 1080, 1920
-    s_bg = max(W / w, H / h)
-    bg = im.resize((int(w * s_bg) + 1, int(h * s_bg) + 1)).filter(ImageFilter.GaussianBlur(40))
-    bg = bg.crop(((bg.width - W) // 2, (bg.height - H) // 2, (bg.width - W) // 2 + W, (bg.height - H) // 2 + H))
-    s_fg = min(W * 0.9 / w, H * 0.44 / h)  # hoogstens tot net boven de titel
-    fg = im.resize((int(w * s_fg), int(h * s_fg)))
-    bg.paste(fg, ((W - fg.width) // 2, int(H * 0.30) - fg.height // 2))
-    out = BytesIO()
-    bg.save(out, "JPEG", quality=90)
-    return out.getvalue()
+    if info.get("soort") == "tekst":
+        from PIL import Image
+        bg = Image.new("RGB", (W, H), (17, 17, 17))
+        s_fg = min(W * 0.9 / w, H * 0.44 / h)  # tot net boven de titel
+        fg = im.resize((max(1, int(w * s_fg)), max(1, int(h * s_fg))))
+        bg.paste(fg, ((W - fg.width) // 2, max(0, int(H * 0.30) - fg.height // 2)))
+        return _jpeg(bg)
+    # staand uitsnijden: volle hoogte, breedte 9/16 daarvan, rond het onderwerp
+    cw = h * 9 / 16
+    links = min(max(info.get("x", 50) / 100 * w - cw / 2, 0), w - cw)
+    uit = im.crop((int(links), 0, int(links + cw), h)).resize((W, H))
+    return _jpeg(uit)
+
+
+def staand_maken(data: bytes):
+    """Oude naam: alleen rechtop zetten / logo heel laten (zonder bijsnijden-informatie)."""
+    return foto_klaarmaken(data, True, {"soort": "tekst"})
 
 
 def beweging_prompts(title: str, description: str, fotos: list, wens: str = "") -> list:
@@ -333,9 +390,17 @@ def clip_verwerken(pad: str, vol_beeld: bool):
         raise RuntimeError("Eigen filmpje kon niet gelezen worden")
     duur = min(float((d.get("format") or {}).get("duration") or 0) or CLIP_MAX, CLIP_MAX)
     if vol_beeld and w / h > 0.75:
-        filt = ("[0:v]split[a][b];[a]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,"
-                "boxblur=24:4,eq=brightness=-0.06[bg];[b]scale=972:845:force_original_aspect_ratio=decrease[fg];"
-                "[bg][fg]overlay=(W-w)/2:max(0\\,H*0.30-h/2),fps=30,format=yuv420p[v]")
+        # waar staat het onderwerp? (beeld uit het midden van het filmpje)
+        midden = subprocess.run(["ffmpeg", "-v", "error", "-ss", f"{duur / 2:.2f}", "-i", pad, "-frames:v", "1",
+                                 "-f", "image2", "-c:v", "mjpeg", "-q:v", "4", "-"], capture_output=True, timeout=120).stdout
+        info = onderwerpen([("image/jpeg", midden)])[0] if midden else {"soort": "foto", "x": 50}
+        if info.get("soort") == "tekst":
+            filt = ("color=c=0x111111:s=1080x1920:r=30[bg];[0:v]scale=972:845:force_original_aspect_ratio=decrease[fg];"
+                    "[bg][fg]overlay=(W-w)/2:max(0\\,H*0.30-h/2):shortest=1,format=yuv420p[v]")
+        else:
+            cw = h * 9 / 16
+            links = int(min(max(info.get("x", 50) / 100 * w - cw / 2, 0), w - cw))
+            filt = (f"[0:v]crop={int(cw) // 2 * 2}:{h // 2 * 2}:{links}:0,scale=1080:1920,setsar=1,fps=30,format=yuv420p[v]")
     else:
         filt = ("[0:v]scale=1080:1920:force_original_aspect_ratio=decrease,"
                 "scale=trunc(iw/2)*2:trunc(ih/2)*2,fps=30,format=yuv420p[v]")
@@ -488,12 +553,25 @@ def _start(video_id: int, base_url: str, shop_name: str, website: str):
                                                     lengte=lengte, met_clip=bool(getattr(v, "clip", "")))
             if not v.voiceover:
                 raise RuntimeError("Geen voice-overtekst")
-            # brede foto's (logo's) eerst staand maken, zodat er niets wordt afgesneden
+            # foto's klaarmaken: rechtop, en bij Foto vol brede foto's bijsnijden rond het onderwerp (logo's heel)
             from .models import Media as _M
+            vol = (getattr(v, "stijl", "") or STANDAARD_STIJL) == "foto"
+            alle = [t for t in v.media_tokens.split(",") if t]
+            rijen = {m.token: m for m in db.query(_M).filter(_M.token.in_(alle)).all()}
+            breed = []
+            if vol:
+                for t in alle:
+                    try:
+                        im, _d = _open_rechtop(rijen[t].data)
+                        if im.size[0] / im.size[1] > 0.75:
+                            breed.append(t)
+                    except Exception:
+                        pass
+            infos = dict(zip(breed, onderwerpen([("image/jpeg", rijen[t].data) for t in breed]))) if breed else {}
             nieuw = []
-            for t in [t for t in v.media_tokens.split(",") if t]:
-                m = db.query(_M).filter(_M.token == t).first()
-                st = staand_maken(m.data) if m else None
+            for t in alle:
+                m = rijen.get(t)
+                st = foto_klaarmaken(m.data, vol, infos.get(t)) if m else None
                 if st:
                     m2 = _M(company_id=m.company_id, mime="image/jpeg", data=st)
                     db.add(m2)
