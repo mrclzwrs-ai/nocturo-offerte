@@ -458,8 +458,10 @@ TEKSTEN.update({
     "stem_std": ["Moedertaalstem", "Native voice", "Muttersprachliche Stimme", "Voix native", "Voz nativa"],
     "stem_std_uitleg": ["De vaste stem voor de gekozen taal", "The standard voice for the chosen language", "Die Standardstimme für die gewählte Sprache",
                         "La voix standard de la langue choisie", "La voz estándar del idioma elegido"],
-    "stem_man": ["Mannenstem", "Male voice", "Männerstimme", "Voix d'homme", "Voz masculina"],
+    "stem_man": ["Zware mannenstem", "Deep male voice", "Tiefe Männerstimme", "Voix d'homme grave", "Voz masculina grave"],
     "stem_man_uitleg": ["Warm en krachtig", "Warm and strong", "Warm und kräftig", "Chaleureuse et forte", "Cálida y potente"],
+    "stem_jong": ["Jonge mannenstem", "Young male voice", "Junge Männerstimme", "Voix d'homme jeune", "Voz masculina joven"],
+    "stem_jong_uitleg": ["Gewoon, fris en vlot", "Natural, fresh and lively", "Natürlich, frisch und locker", "Naturelle, fraîche et vive", "Natural, fresca y ágil"],
     "stem_vrouw": ["Vrouwenstem", "Female voice", "Frauenstimme", "Voix de femme", "Voz femenina"],
     "stem_vrouw_uitleg": ["Helder en rustig", "Clear and calm", "Klar und ruhig", "Claire et calme", "Clara y tranquila"],
 })

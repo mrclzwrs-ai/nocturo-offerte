@@ -36,7 +36,9 @@ VOICE_IDS = {
 }
 # Extra stemmen (27 nov 2026): standaard ElevenLabs-stemmen die alle talen spreken.
 # Leeg = de moedertaalstem per taal hierboven.
-STEMMEN = {"man": "pNInz6obpgDQGcFmaJgB", "vrouw": "21m00Tcm4TlvDq8ikWAM"}
+STEMMEN = {"man": "pNInz6obpgDQGcFmaJgB",    # Adam: zware mannenstem
+           "jong": "TX3LPaxmHKxFdv7VOQHJ",   # Liam: jonge, heldere mannenstem
+           "vrouw": "21m00Tcm4TlvDq8ikWAM"}
 CTA = {"nl": "Bestel nu bij ", "en": "Shop now at ", "de": "Jetzt bestellen bei ",
        "fr": "Commandez sur ", "es": "Pide ahora en "}
 SLOGANS = ["Op is op!", "Wacht niet te lang!", "Mis het niet!", "Snel zijn is de boodschap!"]

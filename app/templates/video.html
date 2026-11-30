@@ -91,7 +91,7 @@
     </div>
     <div class="veld"><label>{{ K('v_voice') }}</label>
       <div class="stemkeus">
-        {% for key in ['', 'man', 'vrouw'] %}
+        {% for key in ['', 'man', 'jong', 'vrouw'] %}
         <label class="muz"><input type="radio" name="stem" value="{{ key }}" {{ 'checked' if key == '' }}><span><b>{{ K('stem_' ~ (key or 'std')) }}</b><small>{{ K('stem_' ~ (key or 'std') ~ '_uitleg') }}</small></span></label>
         {% endfor %}
       </div>
