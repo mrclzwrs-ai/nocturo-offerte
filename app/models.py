@@ -142,6 +142,22 @@ class AppSub(Base):
     updated_at = Column(DateTime, default=datetime.utcnow)
 
 
+class StripeSub(Base):
+    """Koppelt een Stripe-abonnement aan een klant en een maat/app, zodat opzeggen vanzelf gaat."""
+    __tablename__ = "nocturo_stripe_sub"
+    stripe_id = Column(String(80), primary_key=True)       # sub_... van Stripe
+    company_id = Column(Integer, ForeignKey("companies.id"), nullable=False, index=True)
+    app = Column(String(30), nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+
+class StripeEvent(Base):
+    """Stripe stuurt een seintje soms twee keer; zo verwerken we elk seintje maar één keer."""
+    __tablename__ = "nocturo_stripe_event"
+    event_id = Column(String(80), primary_key=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+
 class VideoExtra(Base):
     """Bijgekochte filmpjes (pakket van 10), gelden voor de maand waarin ze gekocht zijn."""
     __tablename__ = "nocturo_video_extra"
