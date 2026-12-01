@@ -18,7 +18,7 @@ from . import ai
 from .calc import lines_of, notes_of, totals
 from .i18n import LANGS, LANG_NAMES, STEPS, d, date_str, money, number, t
 from .mailer import mail_ready, send_quote_mail
-from .models import AppSub, Company, Media, Product, Quote, SAProfiel, SALead, SessionLocal, Video, VideoExtra, WebsiteCheck, init_db
+from .models import AppSub, Company, StripeEvent, StripeSub, Media, Product, Quote, SAProfiel, SALead, SessionLocal, Video, VideoExtra, WebsiteCheck, init_db
 from . import check as WC
 from .vragen import vragen_in
 from .handleiding import handleiding_in
@@ -142,6 +142,7 @@ def current_company(request: Request, db) -> Company | None:
     # Offerte staat ook aan via de hele control room, een los Offerte-abonnement of als beheerder
     subs = {x.app: x.status for x in db.query(AppSub).filter(AppSub.company_id == c.id).all()}
     c._extra_toegang = (subs.get("controlroom") == "actief" or subs.get("offerte") == "actief"
+                        or any(subs.get(m) == "actief" for m in K.MAAT_KEYS)
                         or K.is_vriend(subs)
                         or bool(ADMIN_EMAIL and c.email == ADMIN_EMAIL))
     return c
@@ -544,6 +545,145 @@ def betaallink(key: str, c) -> str:
         return ""
     return url + ("&" if "?" in url else "?") + urlencode({"prefilled_email": c.email or "",
                                                             "client_reference_id": f"nocturo-{c.id}-{key}"})
+
+
+# ---------- Stripe: na betalen gaat het abonnement vanzelf aan ----------
+# Robin zet in Stripe een webhook naar /stripe/webhook en geeft ons de geheime code (whsec_...).
+# Die staat op Render als STRIPE_WEBHOOK_SECRET. Zonder die code doet de brievenbus niets.
+
+def _stripe_echt(payload: bytes, kop: str, geheim: str, tolerantie: int = 300) -> bool:
+    """Klopt de handtekening van Stripe? (zelfde controle als de officiële Stripe-bibliotheek)"""
+    delen = dict()
+    v1 = []
+    for stuk in (kop or "").split(","):
+        k, _, v = stuk.strip().partition("=")
+        if k == "v1":
+            v1.append(v)
+        elif k:
+            delen[k] = v
+    try:
+        t = int(delen.get("t", ""))
+    except ValueError:
+        return False
+    if abs(time.time() - t) > tolerantie:
+        return False
+    verwacht = hmac.new(geheim.encode(), f"{t}.".encode() + payload, hashlib.sha256).hexdigest()
+    return any(hmac.compare_digest(verwacht, x) for x in v1)
+
+
+def _zet_app(db, company_id: int, key: str, status: str):
+    sub = db.query(AppSub).filter(AppSub.company_id == company_id, AppSub.app == key).first()
+    if not sub:
+        sub = AppSub(company_id=company_id, app=key)
+        db.add(sub)
+    sub.status = status
+    sub.updated_at = datetime.utcnow()
+
+
+def _meld_betaling(company, onderwerp: str, tekst: str):
+    """Kort mailtje aan Marcel als er iets met een betaling gebeurt (alleen als mail is ingesteld)."""
+    if not (mail_ready() and ADMIN_EMAIL):
+        return
+    try:
+        import smtplib
+        from email.message import EmailMessage
+        msg = EmailMessage()
+        msg["From"] = os.environ.get("SMTP_FROM") or os.environ.get("SMTP_USER")
+        msg["To"] = ADMIN_EMAIL
+        if company is not None and company.email:
+            msg["Reply-To"] = company.email
+        msg["Subject"] = onderwerp
+        msg.set_content(tekst)
+        with smtplib.SMTP(os.environ["SMTP_HOST"], int(os.environ.get("SMTP_PORT", "587")), timeout=30) as sm:
+            sm.starttls()
+            sm.login(os.environ["SMTP_USER"], os.environ["SMTP_PASSWORD"])
+            sm.send_message(msg)
+    except Exception as ex:
+        print("Betaalmelding aan Marcel mislukt:", ex)
+
+
+def _naam_van(key: str) -> str:
+    return {m["key"]: f"Control Room {m['name']}" for m in K.MATEN}.get(key) or {
+        a["key"]: a["name"] for a in K.APPS}.get(key) or {
+        "videoplus": "Video Ads Plus", "extra10": "10 extra filmpjes", "controlroom": "Control Room"}.get(key, key)
+
+
+@app.post("/stripe/webhook")
+async def stripe_webhook(request: Request, db=Depends(get_db)):
+    geheim = os.environ.get("STRIPE_WEBHOOK_SECRET", "").strip()
+    if not geheim:
+        raise HTTPException(503, "Stripe is nog niet gekoppeld")
+    payload = await request.body()
+    if not _stripe_echt(payload, request.headers.get("stripe-signature", ""), geheim):
+        raise HTTPException(400, "Ongeldige handtekening")
+    ev = json.loads(payload)
+    ev_id, soort = ev.get("id", ""), ev.get("type", "")
+    obj = (ev.get("data") or {}).get("object") or {}
+    if not ev_id or db.get(StripeEvent, ev_id):
+        return JSONResponse({"ok": True, "dubbel": True})
+
+    if soort == "checkout.session.completed":
+        ref = obj.get("client_reference_id") or ""
+        delen = ref.split("-", 2)
+        if len(delen) == 3 and delen[0] == "nocturo" and delen[1].isdigit():
+            cid, key = int(delen[1]), delen[2]
+            c = db.get(Company, cid)
+            if c and (key in K.APP_KEYS or key == "extra10"):
+                if key == "extra10":
+                    db.add(VideoExtra(company_id=c.id, maand=datetime.utcnow().strftime("%Y-%m"), aantal=10))
+                else:
+                    if key in K.MAAT_KEYS:   # overstappen: de andere maten gaan uit
+                        for m in K.MAAT_KEYS:
+                            if m != key:
+                                x = db.query(AppSub).filter(AppSub.company_id == c.id, AppSub.app == m).first()
+                                if x and x.status != "uit":
+                                    x.status = "uit"
+                                    x.updated_at = datetime.utcnow()
+                    _zet_app(db, c.id, key, "actief")
+                    sid = obj.get("subscription")
+                    if sid and not db.get(StripeSub, sid):
+                        db.add(StripeSub(stripe_id=sid, company_id=c.id, app=key))
+                db.add(StripeEvent(event_id=ev_id))
+                db.commit()
+                _meld_betaling(c, f"Nocturo: {c.name} heeft betaald voor {_naam_van(key)}",
+                               f"{c.name} ({c.email}) heeft via Stripe betaald voor {_naam_van(key)}.\n\n"
+                               f"Het kantoor heeft het zelf aangezet. Je hoeft niets te doen.")
+                return JSONResponse({"ok": True})
+        # betaling zonder herkenbare klant: wel melden, dan kijkt Marcel het na
+        db.add(StripeEvent(event_id=ev_id))
+        db.commit()
+        _meld_betaling(None, "Nocturo: betaling zonder herkenbare klant",
+                       f"Stripe meldt een betaling ({obj.get('customer_details', {}).get('email', 'onbekend')}), "
+                       f"maar het kantoor weet niet bij welk account die hoort. Even nakijken in Stripe.")
+        return JSONResponse({"ok": True})
+
+    if soort == "customer.subscription.deleted":
+        link = db.get(StripeSub, obj.get("id", ""))
+        if link:
+            _zet_app(db, link.company_id, link.app, "uit")
+            c = db.get(Company, link.company_id)
+            db.add(StripeEvent(event_id=ev_id))
+            db.commit()
+            if c:
+                _meld_betaling(c, f"Nocturo: {c.name} heeft {_naam_van(link.app)} opgezegd",
+                               f"Het abonnement {_naam_van(link.app)} van {c.name} ({c.email}) is gestopt. "
+                               f"Het kantoor heeft het zelf uitgezet.")
+            return JSONResponse({"ok": True})
+
+    if soort == "invoice.payment_failed":
+        link = db.get(StripeSub, obj.get("subscription") or "")
+        c = db.get(Company, link.company_id) if link else None
+        db.add(StripeEvent(event_id=ev_id))
+        db.commit()
+        _meld_betaling(c, "Nocturo: een betaling is mislukt",
+                       f"Stripe kon een maandbetaling niet afschrijven"
+                       f"{' bij ' + c.name + ' (' + c.email + ')' if c else ''}. "
+                       f"Stripe probeert het zelf nog een paar keer; lukt het niet, dan stopt het abonnement vanzelf.")
+        return JSONResponse({"ok": True})
+
+    db.add(StripeEvent(event_id=ev_id))
+    db.commit()
+    return JSONResponse({"ok": True})
 
 
 @app.get("/media/{token}")
