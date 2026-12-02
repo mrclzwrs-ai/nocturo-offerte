@@ -136,6 +136,9 @@ def current_company(request: Request, db) -> Company | None:
     if not cid:
         return None
     c = db.get(Company, cid)
+    if c:
+        from .verbruik import voor as _verbruik_voor
+        _verbruik_voor(c.id)
     if not c or not c.is_active:
         request.session.clear()
         return None
@@ -1485,8 +1488,9 @@ def admin_page(request: Request, db=Depends(get_db)):
     apps = [(m["key"], f"Maat {m['name']} (€{m['price']:.0f})") for m in K.MATEN] + \
         [(a["key"], a["name"]) for a in K.APPS] + [("videoplus", "Video Ads Plus (40)"), ("controlroom", "Control room (oud)"),
                                                        (K.VRIEND, "Vriendenaccount (alles gratis)")]
+    from .verbruik import overzicht
     return render(request, "admin.html", c, c.lang, companies=companies, counts=counts, now=datetime.utcnow(),
-                  subs=subs, apps=apps)
+                  subs=subs, apps=apps, verbruik=overzicht(db, 30))
 
 
 @app.post("/beheer/{cid}")

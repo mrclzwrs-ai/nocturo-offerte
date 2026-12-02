@@ -292,6 +292,7 @@ class WebsiteCheck(Base):
 
 
 def init_db():
+    from . import verbruik  # noqa: F401  (tabel nocturo_verbruik)
     Base.metadata.create_all(engine)
     # nieuwe kolommen bij bestaande tabellen
     from sqlalchemy import text as _sql

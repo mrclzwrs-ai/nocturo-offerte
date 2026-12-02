@@ -220,6 +220,8 @@ def _start(check_id: int, naam: str, lang: str):
         c = db.get(WebsiteCheck, check_id)
         if not c or c.status != "pending":
             return
+        from .verbruik import voor as _vv
+        _vv(c.company_id, "company analyzer")
         try:
             c.status = "processing"
             db.commit()

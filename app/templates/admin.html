@@ -40,5 +40,25 @@
   {% endfor %}
   </tbody>
 </table>
+
+<h2 style="margin-top:32px">Wat kost elke klant? (laatste 30 dagen, in US$)</h2>
+<p class="hint">Gemeten per handeling: Claude (teksten, analyses, zoeken), stem (ElevenLabs), montage en echte video (Kling).
+Stem en montage zijn gerekend met de abonnementsprijs per stuk; Claude en Kling met de echte prijzen.</p>
+<table class="lijst">
+  <tr><th>Klant</th><th>Claude</th><th>Stem</th><th>Montage</th><th>Echte video</th><th>Totaal</th></tr>
+  {% set namen = {} %}{% for x in companies %}{% set _ = namen.update({x.id: x.name}) %}{% endfor %}
+  {% for cid, k in verbruik.items()|sort(attribute='1.totaal', reverse=true) %}
+  <tr>
+    <td>{{ namen.get(cid, 'zonder klant' if cid is none else '#' ~ cid) }}</td>
+    {% for bron in ['claude', 'elevenlabs', 'montage', 'kling'] %}
+    {% set b = k.bronnen.get(bron) %}
+    <td>{% if b %}${{ '%.2f'|format(b.usd) }} <small>({{ b.aantal }}×{% if bron == 'elevenlabs' %}, {{ b.tekens }} tekens{% endif %})</small>{% else %}–{% endif %}</td>
+    {% endfor %}
+    <td><b>${{ '%.2f'|format(k.totaal) }}</b></td>
+  </tr>
+  {% else %}
+  <tr><td colspan="6">Nog niets gemeten.</td></tr>
+  {% endfor %}
+</table>
 </div>
 {% endblock %}

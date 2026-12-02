@@ -574,6 +574,10 @@ def _render_montage(v, bronnen: list, base_url: str, shop_name: str, website: st
         raise RuntimeError(f"Montagemachine {r.status_code}: {r.text[:200]}")
     v.render_id = "m:" + job_id
     print(f"Video {v.id}: montage gestart ({stijl}, {len(media)} beelden)")
+    from .verbruik import noteer, STEM_PER_TEKEN, MONTAGE_PER_FILM
+    tekens = len(v.voiceover or "")
+    noteer("elevenlabs", "stem", company_id=v.company_id, tekens=tekens, usd=tekens * STEM_PER_TEKEN)
+    noteer("montage", "montage", company_id=v.company_id, stuks=1, usd=MONTAGE_PER_FILM)
 
 
 def montage_klaar(db, v, film: bytes, base_url: str):
@@ -638,6 +642,8 @@ def _start(video_id: int, base_url: str, shop_name: str, website: str):
         v = db.get(Video, video_id)
         if not v or v.status != "pending":
             return
+        from .verbruik import voor as _vv
+        _vv(v.company_id, "filmpje")
         try:
             v.status = "processing"
             db.commit()
@@ -715,6 +721,8 @@ def _start(video_id: int, base_url: str, shop_name: str, website: str):
                 for f, p in zip(fotos, prompts):
                     print(f"Video {video_id} beweging: {p[:160]}")
                 jobs = [KL.start(KL.ECHT_MODEL, f, p) for f, p in zip(fotos, prompts)]
+                from .verbruik import noteer as _nt, KLING_PER_SHOT
+                _nt("kling", "echte video", company_id=v.company_id, stuks=len(jobs), usd=len(jobs) * KLING_PER_SHOT)
                 v.kling = json.dumps({"jobs": jobs, "base_url": base_url, "shop": shop_name, "site": website,
                                       "dienst": dienst, "gestart": time.time()})
                 db.commit()

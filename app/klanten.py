@@ -77,6 +77,8 @@ def _maak(k_id: int):
         k = db.get(Klant, k_id)
         if not k or k.status != "pending":
             return
+        from .verbruik import voor as _vv
+        _vv(k.company_id, "verkoopplan")
         k.status = "processing"
         db.commit()
         try:

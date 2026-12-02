@@ -82,7 +82,8 @@ def _client():
         raise AIError("ANTHROPIC_API_KEY ontbreekt")
     import anthropic
 
-    return anthropic.Anthropic(api_key=key)
+    from .verbruik import GemetenClient
+    return GemetenClient(anthropic.Anthropic(api_key=key))   # elke aanroep wordt opgeschreven
 
 
 def _call_tool(system: str, user: str, tool: dict, max_tokens: int = 4000, zoeken: int = 0) -> dict:

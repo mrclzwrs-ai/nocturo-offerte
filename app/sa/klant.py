@@ -134,6 +134,8 @@ def ronde(company_id, zoek=None, ai=None, verstuur=None, log=print):
         if company_id in _BEZIG:
             return
         _BEZIG.add(company_id)
+    from ..verbruik import voor as _vv
+    _vv(company_id, "search & analyze")
     try:
         with SessionLocal() as db:
             p = db.query(SAProfiel).filter(SAProfiel.company_id == company_id).first()
