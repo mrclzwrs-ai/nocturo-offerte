@@ -303,7 +303,9 @@ def foto_klaarmaken(data: bytes, vol_beeld: bool, info: dict | None = None):
     if not w or not h:
         return None
     if not vol_beeld or w / h <= 0.75:
-        if not draai:
+        # grote telefoonfoto's (12-48 megapixel) altijd verkleinen: anders loopt de montagemachine
+        # vol (geheugen) en zie je op een telefoonscherm toch geen verschil
+        if not draai and w <= 1600 and h <= 2400:
             return None
         im.thumbnail((1600, 2400))
         return _jpeg(im)
