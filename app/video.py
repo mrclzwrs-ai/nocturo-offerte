@@ -577,7 +577,13 @@ def montage_klaar(db, v, film: bytes, base_url: str):
 def _render(v, bronnen: list, base_url: str, shop_name: str, website: str, dienst: bool):
     """Stuurt het filmpje naar de montagemachine (of Creatomate) en bewaart het render-id."""
     if montage_aan():
-        return _render_montage(v, bronnen, base_url, shop_name, website, dienst)
+        try:
+            return _render_montage(v, bronnen, base_url, shop_name, website, dienst)
+        except Exception as ex:
+            # proeftijd: lukt het starten van de eigen machine niet, dan maakt Creatomate dit filmpje nog
+            if not os.environ.get("CREATOMATE_API_KEY"):
+                raise
+            print(f"Video {v.id}: montagemachine niet gestart ({ex}); Creatomate neemt het over")
     lang = v.lang if v.lang in VOICE_IDS else "nl"
     template_id = STIJLEN.get(getattr(v, "stijl", None) or STANDAARD_STIJL, STIJLEN[STANDAARD_STIJL])
     mods = _modificaties(v, bronnen, base_url, shop_name, website, lang, dienst)
