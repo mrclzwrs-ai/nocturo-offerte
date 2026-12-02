@@ -691,23 +691,31 @@ async def stripe_webhook(request: Request, db=Depends(get_db)):
 
 @app.get("/media/{token}")
 def media(token: str, request: Request, db=Depends(get_db)):
-    m = db.query(Media).filter(Media.token == token).first()
-    if not m:
+    # Alleen het gevraagde stukje uit de database halen, nooit het hele filmpje in het geheugen:
+    # een iPad vraagt een filmpje in veel stukjes tegelijk op, en het geheugen van de server is klein.
+    from sqlalchemy import func as _f
+    rij = db.query(Media.id, Media.mime, _f.length(Media.data)).filter(Media.token == token).first()
+    if not rij:
         raise HTTPException(404)
-    data, kop = m.data, {"Cache-Control": "public, max-age=31536000", "Accept-Ranges": "bytes"}
-    # iPhone/iPad spelen een filmpje alleen af als de server stukjes (Range) kan leveren
+    mid, mime, lengte = rij
+    kop = {"Cache-Control": "public, max-age=31536000", "Accept-Ranges": "bytes"}
+    start, eind, deel = 0, lengte - 1, False
     bereik = request.headers.get("range", "")
     if bereik.startswith("bytes="):
         try:
             a, _, b = bereik[6:].split(",")[0].partition("-")
-            start = int(a) if a else max(0, len(data) - int(b))
-            eind = int(b) if (a and b) else len(data) - 1
-            eind = min(eind, len(data) - 1)
-            kop["Content-Range"] = f"bytes {start}-{eind}/{len(data)}"
-            return Response(data[start:eind + 1], status_code=206, media_type=m.mime, headers=kop)
+            start = int(a) if a else max(0, lengte - int(b))
+            eind = min(int(b) if (a and b) else lengte - 1, lengte - 1, start + 2 * 1024 * 1024 - 1)
+            deel = True
         except ValueError:
-            pass
-    return Response(data, media_type=m.mime, headers=kop)
+            start, eind = 0, lengte - 1
+    if start >= lengte:
+        return Response(status_code=416, headers={"Content-Range": f"bytes */{lengte}"})
+    stuk = db.query(_f.substr(Media.data, start + 1, eind - start + 1)).filter(Media.id == mid).scalar() or b""
+    if deel:
+        kop["Content-Range"] = f"bytes {start}-{start + len(stuk) - 1}/{lengte}"
+        return Response(bytes(stuk), status_code=206, media_type=mime, headers=kop)
+    return Response(bytes(stuk), media_type=mime, headers=kop)
 
 
 # ---------- Video Ads ----------

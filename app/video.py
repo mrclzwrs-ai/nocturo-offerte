@@ -29,6 +29,8 @@ PROEF = 3
 ECHT_KOST = 3          # een Echte video kost 3 filmpjes van het tegoed (afgesproken 27 nov 2026)
 ECHT_MAX_WACHT = 20 * 60   # na 20 minuten zonder bewegend beeld geven we het op
 _ACTIEF: set = set()       # Echte video's waar een achtergrondtaak zelf naar kijkt
+_BEZIG: set = set()        # filmpjes waar nu een achtergrondtaak aan werkt (weg na een herstart)
+HERSTART_WACHT = 20 * 60   # zo lang niets gebeurd en geen taak meer bezig: onderbroken
 
 VOICE_IDS = {
     "nl": "tfweP7lGJyLeNV9dH1Rm", "en": "laTmoAT4stwoPzthxjZT", "de": "sa2Ndyhs1V7h8EXKT9mV",
@@ -390,7 +392,15 @@ def clip_lengte_doel(clip_sec: float, n_fotos: int) -> int:
     return int(min(CLIP_DOEL, max(clip_sec + 9 * n_fotos, clip_sec + 4, 15)))
 
 
+_CLIP_SLOT = threading.Lock()   # eigen filmpjes één voor één verwerken (weinig geheugen)
+
+
 def clip_verwerken(pad: str, vol_beeld: bool):
+    with _CLIP_SLOT:
+        return _clip_verwerken(pad, vol_beeld)
+
+
+def _clip_verwerken(pad: str, vol_beeld: bool):
     """Maakt het eigen filmpje klein en klaar voor de montage: hoogstens 30 sec, zonder eigen geluid, mp4.
     vol_beeld (stijl Foto vol): een liggend filmpje wordt staand met een wazige achtergrond, zodat er niets
     wordt afgesneden. Geeft (mp4-bytes, seconden, jpeg van een beeld uit het midden)."""
@@ -433,8 +443,8 @@ def clip_verwerken(pad: str, vol_beeld: bool):
     os.makedirs(CLIP_MAP, exist_ok=True)
     uit = tempfile.mktemp(suffix=".mp4", dir=CLIP_MAP)
     try:
-        r = subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", pad, "-t", f"{duur:.2f}", "-filter_complex", filt,
-                            "-map", "[v]", "-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "26",
+        r = subprocess.run(["ffmpeg", "-v", "error", "-y", "-threads", "1", "-i", pad, "-t", f"{duur:.2f}", "-filter_complex", filt,
+                            "-map", "[v]", "-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "26", "-threads", "2",
                             "-movflags", "+faststart", uit], capture_output=True, text=True, timeout=900)
         if r.returncode != 0 or not os.path.exists(uit):
             raise RuntimeError("Eigen filmpje omzetten mislukt: " + (r.stderr or "")[-300:])
@@ -780,14 +790,27 @@ def kling_verder(db, v):
 
 
 def start_op_achtergrond(video_id, base_url, shop_name, website):
-    threading.Thread(target=_start, args=(video_id, base_url, shop_name, website), daemon=True).start()
+    def _taak():
+        _BEZIG.add(video_id)
+        try:
+            _start(video_id, base_url, shop_name, website)
+        finally:
+            _BEZIG.discard(video_id)
+    threading.Thread(target=_taak, daemon=True).start()
 
 
 def ververs(db, videos):
     """Vraagt bij Creatomate de stand op van filmpjes die nog bezig zijn."""
     if not klaar():
         return
+    from datetime import datetime as _dt
     for v in videos:
+        # onderbroken (bv. de server herstartte midden in het werk): dan mag de klant het opnieuw proberen
+        if (v.status in ("pending", "processing") and not v.render_id and not getattr(v, "kling", "")
+                and v.id not in _BEZIG and v.created_at
+                and (_dt.utcnow() - v.created_at).total_seconds() > HERSTART_WACHT):
+            v.status, v.error = "failed", "Onderbroken, probeer het opnieuw"
+            continue
         if v.status == "processing" and getattr(v, "echt", False) and not v.render_id:
             if v.id not in _ACTIEF and v.kling:
                 kling_verder(db, v)   # reserve: als de achtergrondtaak door een herstart is gestopt
