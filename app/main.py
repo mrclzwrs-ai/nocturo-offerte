@@ -835,6 +835,32 @@ def video_extra(request: Request, db=Depends(get_db)):
     return go("/video")
 
 
+@app.post("/montage/klaar")
+async def montage_klaar(request: Request, db=Depends(get_db)):
+    """De eigen montagemachine (Render Workflow) stuurt hier de klare film of de fout terug."""
+    form = await request.form()
+    job_id = str(form.get("jobId") or "")
+    sha = request.headers.get("x-montage-sha256", "")
+    secret = os.environ.get("MONTAGE_SECRET", "")
+    verwacht = hmac.new(secret.encode(), f"{job_id}:{sha}".encode(), hashlib.sha256).hexdigest()
+    if not secret or not job_id or not hmac.compare_digest(verwacht, request.headers.get("x-montage-signature", "")):
+        raise HTTPException(status_code=403)
+    v = db.query(Video).filter(Video.render_id == "m:" + job_id).first()
+    if not v:
+        return JSONResponse({"ok": False, "reden": "onbekend filmpje"}, status_code=404)
+    film = form.get("film")
+    if film is None or not hasattr(film, "read"):
+        v.status, v.error = "failed", ("Montage mislukt: " + str(form.get("error") or ""))[:500]
+        db.commit()
+        return JSONResponse({"ok": True})
+    data = await film.read()
+    if hashlib.sha256(data).hexdigest() != sha:
+        raise HTTPException(status_code=400)
+    VA.montage_klaar(db, v, data, base_url(request))
+    print(f"Video {v.id}: film van de montagemachine ontvangen ({len(data)} bytes)")
+    return JSONResponse({"ok": True})
+
+
 @app.get("/video/{vid}/download")
 def video_download(vid: int, request: Request, db=Depends(get_db)):
     """Het filmpje als bestand downloaden (de CDN-link opent alleen in de browser)."""

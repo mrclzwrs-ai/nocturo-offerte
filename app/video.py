@@ -80,8 +80,19 @@ def kies_muziek(gekozen: str, stijl: str) -> str:
     return random.choice(passend)
 
 
+# Eigen montagemachine (Render Workflow "shopreels-montage"), vervangt Creatomate (dec 2026).
+# Aan met MONTAGE_AAN=1 plus RENDER_MONTAGE_API_KEY en MONTAGE_SECRET; uit = weer Creatomate.
+MONTAGE_FLOW = "shopreels-montage/renderReel"
+MONTAGE_MAX_WACHT = 20 * 60
+
+
+def montage_aan() -> bool:
+    return (os.environ.get("MONTAGE_AAN", "") == "1" and bool(os.environ.get("RENDER_MONTAGE_API_KEY"))
+            and bool(os.environ.get("MONTAGE_SECRET")))
+
+
 def klaar() -> bool:
-    return bool(os.environ.get("CREATOMATE_API_KEY"))
+    return montage_aan() or bool(os.environ.get("CREATOMATE_API_KEY"))
 
 
 def _telling(q) -> int:
@@ -493,8 +504,80 @@ def _video_bron(template_id: str) -> dict:
     return bron
 
 
+def _cta_tekst(lang: str, dienst, shop_name: str) -> str:
+    soort = dienst if isinstance(dienst, str) else ("dienst" if dienst else "product")
+    return f"{({'dienst': CTA_DIENST, 'merk': CTA_MERK}.get(soort, CTA))[lang]}{shop_name}"
+
+
+def _render_montage(v, bronnen: list, base_url: str, shop_name: str, website: str, dienst: bool):
+    """Zet de eigen montagemachine aan voor dit filmpje; de film komt terug op /montage/klaar."""
+    lang = v.lang if v.lang in VOICE_IDS else "nl"
+    stijl = getattr(v, "stijl", None) or STANDAARD_STIJL
+    if stijl not in STIJLEN:
+        stijl = STANDAARD_STIJL
+    if getattr(v, "clip", "") and not v.clip.startswith("/"):
+        sec = float(v.clip_sec or CLIP_MAX)
+        media = [{"url": f"{base_url}/media/{v.clip}", "type": "video", "seconds": sec, "loop": sec}]
+        media += [{"url": u} for u in bronnen[:CLIP_FOTOS]]
+    elif getattr(v, "echt", False):
+        media = [{"url": u, "type": "video", "loop": 5} for u in bronnen[:4]]   # Kling-shots zijn 5 sec
+    else:
+        media = [{"url": u} for u in bronnen[:4]]
+    job_id = f"v{v.id}-{int(time.time())}-{random.randint(1000, 9999)}"
+    job = {
+        "jobId": job_id,
+        "callbackUrl": f"{base_url}/montage/klaar",
+        "style": stijl,
+        "title": v.title or "",
+        "price": prijs_tekst(v.price) if v.price else "",
+        "website": re.sub(r"^https?://(www\.)?", "", (website or shop_name)).rstrip("/"),
+        "cta": _cta_tekst(lang, dienst, shop_name),
+        "media": media,
+        "voice": {"text": v.voiceover,
+                  "voiceId": STEMMEN.get(getattr(v, "stem", "") or "", VOICE_IDS[lang]),
+                  "model": "eleven_multilingual_v2"},
+        "music": f"{base_url}/static/muziek/{kies_muziek(getattr(v, 'muziek', '') or '', stijl)}.mp3",
+    }
+    r = requests.post("https://api.render.com/v1/flow-runs", timeout=60,
+                      headers={"Authorization": f"Bearer {os.environ['RENDER_MONTAGE_API_KEY']}",
+                               "Content-Type": "application/json"},
+                      json={"flow": MONTAGE_FLOW, "input": [job], "idempotencyKey": job_id})
+    if r.status_code >= 300:
+        raise RuntimeError(f"Montagemachine {r.status_code}: {r.text[:200]}")
+    v.render_id = "m:" + job_id
+    print(f"Video {v.id}: montage gestart ({stijl}, {len(media)} beelden)")
+
+
+def montage_klaar(db, v, film: bytes, base_url: str):
+    """De montagemachine stuurde de film terug: bewaren als media, met een plaatje als voorbeeld."""
+    import subprocess
+    import tempfile
+    from .models import Media as _M
+    mf = _M(company_id=v.company_id, mime="video/mp4", data=film)
+    db.add(mf)
+    db.flush()
+    thumb = ""
+    with tempfile.NamedTemporaryFile(suffix=".mp4") as f:
+        f.write(film)
+        f.flush()
+        beeld = subprocess.run(["ffmpeg", "-v", "error", "-ss", "3", "-i", f.name, "-frames:v", "1",
+                                "-f", "image2", "-c:v", "mjpeg", "-q:v", "4", "-"], capture_output=True, timeout=60).stdout
+    if beeld:
+        mt = _M(company_id=v.company_id, mime="image/jpeg", data=beeld)
+        db.add(mt)
+        db.flush()
+        thumb = f"{base_url}/media/{mt.token}"
+    v.status, v.url, v.thumb, v.error = "completed", f"{base_url}/media/{mf.token}", thumb, ""
+    if getattr(v, "clip", "") and not v.clip.startswith("/"):
+        # het eigen filmpje zit nu in de film; onze kopie mag weg (opslag blijft klein)
+        db.query(_M).filter(_M.token == v.clip).delete()
+    db.commit()
+
+
 def _render(v, bronnen: list, base_url: str, shop_name: str, website: str, dienst: bool):
-    """Stuurt het filmpje naar Creatomate en bewaart het render-id."""
+    """Stuurt het filmpje naar de montagemachine (of Creatomate) en bewaart het render-id."""
+    if montage_aan():
+        return _render_montage(v, bronnen, base_url, shop_name, website, dienst)
     lang = v.lang if v.lang in VOICE_IDS else "nl"
     template_id = STIJLEN.get(getattr(v, "stijl", None) or STANDAARD_STIJL, STIJLEN[STANDAARD_STIJL])
     mods = _modificaties(v, bronnen, base_url, shop_name, website, lang, dienst)
@@ -668,6 +751,15 @@ def ververs(db, videos):
                 kling_verder(db, v)   # reserve: als de achtergrondtaak door een herstart is gestopt
             continue
         if v.status != "processing" or not v.render_id:
+            continue
+        if v.render_id.startswith("m:"):
+            # eigen montagemachine: de film komt vanzelf terug; alleen opgeven als het veel te lang duurt
+            try:
+                gestart = int(v.render_id.split("-")[1])
+            except (IndexError, ValueError):
+                gestart = int(time.time())
+            if time.time() - gestart > MONTAGE_MAX_WACHT:
+                v.status, v.error = "failed", "De montage duurde te lang"
             continue
         try:
             r = requests.get(f"https://api.creatomate.com/v1/renders/{v.render_id}", timeout=15,
