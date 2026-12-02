@@ -185,8 +185,9 @@ Geef alleen de tekst terug."""
     inhoud = [{"type": "text", "text": prompt}]
     import base64
     for mime, data in (fotos or [])[:4]:
-        inhoud.append({"type": "image", "source": {"type": "base64", "media_type": mime or "image/jpeg",
-                                                    "data": base64.b64encode(_klein(data)).decode()}})
+        klein = _klein(data)   # meestal omgezet naar JPEG: de soort dus opnieuw bepalen
+        inhoud.append({"type": "image", "source": {"type": "base64", "media_type": _soort_beeld(klein, mime),
+                                                    "data": base64.b64encode(klein).decode()}})
     for poging in (1, 2):
         msg = client.messages.create(model=MODEL, max_tokens=2000, system=systeem,
                                      messages=[{"role": "user", "content": inhoud}])
@@ -203,6 +204,19 @@ Geef alleen de tekst terug."""
     # Noodtekst, zodat de klant altijd een filmpje krijgt (alleen de productnaam, niets verzonnen).
     print("Voice-over: noodtekst gebruikt")
     return NOODTEKST.get(lang, NOODTEKST["nl"]).format(title=title), "product"
+
+
+def _soort_beeld(data: bytes, gok: str = "") -> str:
+    """Het echte soort plaatje, aan de eerste bytes te zien (de opgegeven soort klopt niet altijd)."""
+    if data[:3] == b"\xff\xd8\xff":
+        return "image/jpeg"
+    if data[:8] == b"\x89PNG\r\n\x1a\n":
+        return "image/png"
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "image/webp"
+    if data[:6] in (b"GIF87a", b"GIF89a"):
+        return "image/gif"
+    return gok if gok in ("image/jpeg", "image/png", "image/webp", "image/gif") else "image/jpeg"
 
 
 def _klein(data: bytes) -> bytes:
@@ -252,8 +266,9 @@ def onderwerpen(beelden: list) -> list:
             "Staat er een persoon op, neem dan het gezicht. Anders het product of het belangrijkste ding.\n"
             "Antwoord ALLEEN met een JSON-lijst, bijvoorbeeld: [{\"soort\":\"foto\",\"x\":42,\"y\":30}]")}]
         for mime, data in beelden:
-            inhoud.append({"type": "image", "source": {"type": "base64", "media_type": "image/jpeg",
-                                                        "data": base64.b64encode(_klein(data)).decode()}})
+            klein = _klein(data)
+            inhoud.append({"type": "image", "source": {"type": "base64", "media_type": _soort_beeld(klein, mime),
+                                                        "data": base64.b64encode(klein).decode()}})
         msg = _client().messages.create(model=MODEL, max_tokens=800, messages=[{"role": "user", "content": inhoud}])
         tekst = "".join(b.text for b in msg.content if getattr(b, "type", "") == "text")
         lijst = json.loads(tekst[tekst.index("["): tekst.rindex("]") + 1])
@@ -338,7 +353,7 @@ Return only the instruction."""
     for mime, data in fotos:
         try:
             msg = client.messages.create(model=MODEL, max_tokens=600, messages=[{"role": "user", "content": [
-                {"type": "image", "source": {"type": "base64", "media_type": mime if mime in ("image/jpeg", "image/png", "image/webp", "image/gif") else "image/jpeg",
+                {"type": "image", "source": {"type": "base64", "media_type": _soort_beeld(data, mime),
                                              "data": base64.b64encode(data).decode()}},
                 {"type": "text", "text": vraag}]}])
             tekst = "".join(b.text for b in msg.content if getattr(b, "type", "") == "text").strip()
