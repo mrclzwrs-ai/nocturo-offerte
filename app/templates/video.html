@@ -66,9 +66,28 @@
       <div class="veld"><label>{{ K('v_price') }}</label><input name="price" inputmode="decimal"></div>
     </div>
     <div class="rij2">
-      <div class="veld"><label>{{ K('v_shop') }}</label><input name="winkel" maxlength="255" value="{{ vooraf.winkel if vooraf }}"></div>
-      <div class="veld"><label>{{ K('v_site') }}</label><input name="site" maxlength="255" value="{{ vooraf.site if vooraf }}"></div>
+      <div class="veld"><label>{{ K('v_shop') }}</label><input name="winkel" id="vwinkel" maxlength="255" placeholder="{{ c.name }}" value="{{ vooraf.winkel if vooraf }}">
+        <div class="hint">{{ K('v_shop_hint', naam=c.name) }}</div></div>
+      <div class="veld"><label>{{ K('v_site') }}</label><input name="site" id="vsite" maxlength="255" value="{{ vooraf.site if vooraf }}"></div>
     </div>
+    <div class="veld"><label>{{ K('v_onderaan') }}</label>
+      <div class="stemkeus">
+        {% for key in ['', 'naam', 'site'] %}
+        <label class="muz"><input type="radio" name="onderaan" value="{{ key }}" {{ 'checked' if key == ((keus.onderaan if keus else '') or '') }}><span><b>{{ K('v_onderaan_' ~ (key or 'auto')) }}</b><small>{{ K('v_onderaan_' ~ (key or 'auto') ~ '_uitleg') }}</small></span></label>
+        {% endfor %}
+      </div>
+    </div>
+    <script>
+    (function(){ /* herinnering, geen verplichting: naam leeg gelaten? even vragen of dat de bedoeling is */
+      var w=document.getElementById('vwinkel'), s=document.getElementById('vsite'), f=w&&w.form;
+      var eigen={{ c.name|tojson }}, site={{ K('v_shop_leeg_site')|tojson }}, tekst={{ K('v_shop_leeg', wat='%WAT%')|tojson }};
+      if(f) f.addEventListener('submit',function(e){
+        if(w.value.trim()) return;
+        var wat = s && s.value.trim() ? site + ' (' + s.value.trim().replace(/^https?:\/\/(www\.)?/,'').replace(/\/$/,'') + ')' : '"' + eigen + '"';
+        if(!confirm(tekst.replace('%WAT%', wat))){ e.preventDefault(); w.focus(); }
+      });
+    })();
+    </script>
     <div class="veld"><label>{{ K('v_desc') }}</label><textarea name="description" rows="3" maxlength="2000">{{ vooraf.omschrijving if vooraf }}</textarea></div>
     <div class="rij2">
       <div class="veld"><label>{{ K('v_photos') }}</label><input type="file" name="fotos" id="vfotos" accept="image/*" multiple required>
@@ -83,7 +102,7 @@
     <div class="veld"><label>{{ K('v_style') }}</label>
       <div class="stijlkeus">
         {% for key in ['foto', 'luxe', 'licht'] %}
-        <label class="stijl"><input type="radio" name="stijl" value="{{ key }}" {{ 'checked' if key == 'foto' }}>
+        <label class="stijl"><input type="radio" name="stijl" value="{{ key }}" {{ 'checked' if key == ((keus.stijl if keus else '') or 'foto') }}>
           <span class="stijl-vlak stijl-{{ key }}"><b>{{ K('st_' ~ key) }}</b><small>{{ K('st_' ~ key ~ '_uitleg') }}</small></span></label>
         {% endfor %}
       </div>
@@ -92,15 +111,15 @@
     <div class="veld"><label>{{ K('v_voice') }}</label>
       <div class="stemkeus">
         {% for key in ['', 'man', 'jong', 'vrouw'] %}
-        <label class="muz"><input type="radio" name="stem" value="{{ key }}" {{ 'checked' if key == '' }}><span><b>{{ K('stem_' ~ (key or 'std')) }}</b><small>{{ K('stem_' ~ (key or 'std') ~ '_uitleg') }}</small></span></label>
+        <label class="muz"><input type="radio" name="stem" value="{{ key }}" {{ 'checked' if key == ((keus.stem if keus else '') or '') }}><span><b>{{ K('stem_' ~ (key or 'std')) }}</b><small>{{ K('stem_' ~ (key or 'std') ~ '_uitleg') }}</small></span></label>
         {% endfor %}
       </div>
     </div>
     <div class="veld"><label>{{ K('v_music') }}</label>
       <div class="muzieklijst">
-        <label class="muz"><input type="radio" name="muziek" value="" checked><span><b>{{ K('v_music_auto') }}</b><small>{{ K('v_music_auto_uitleg') }}</small></span></label>
+        <label class="muz"><input type="radio" name="muziek" value="" {{ 'checked' if not (keus and keus.muziek) }}><span><b>{{ K('v_music_auto') }}</b><small>{{ K('v_music_auto_uitleg') }}</small></span></label>
         {% for m in muziek %}
-        <label class="muz"><input type="radio" name="muziek" value="{{ m.key }}">
+        <label class="muz"><input type="radio" name="muziek" value="{{ m.key }}" {{ 'checked' if keus and keus.muziek == m.key }}>
           <span><b>{{ m.titel }}</b><small>{{ K('mz_' ~ m.sfeer) }}</small></span>
           <button type="button" class="speel" data-src="/static/muziek/{{ m.key }}.mp3" aria-label="{{ K('v_music_play') }}">▶</button></label>
         {% endfor %}

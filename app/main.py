@@ -735,10 +735,18 @@ def video_page(request: Request, db=Depends(get_db)):
     over, limiet = VA.tegoed(db, c.id, actief, video_plus(db, c), _filmpjes(db, c))
     bezig = any(v.status in ("pending", "processing") for v in videos)
     qp = request.query_params
+    # de keuzes van het vorige filmpje blijven staan, dan hoeft de klant niets opnieuw in te stellen
+    vorig = videos[0] if videos else None
+    vorige_naam = (vorig.winkel or "") if vorig else ""
     vooraf = {"titel": qp.get("titel", "")[:120], "omschrijving": qp.get("omschrijving", "")[:2000],
-              "winkel": qp.get("winkel", "")[:255] or c.name, "site": qp.get("site", "")[:255] or (c.website or ""),
-              "taal": qp.get("taal", "") if qp.get("taal", "") in ("nl", "en", "de", "fr", "es") else ""}
-    return render(request, "video.html", c, lang, videos=videos, actief=actief, over=over, limiet=limiet, vooraf=vooraf, muziek=VA.MUZIEK,
+              "winkel": qp.get("winkel", "")[:255] or vorige_naam,
+              "site": qp.get("site", "")[:255] or ((vorig.site or "") if vorig else "") or (c.website or ""),
+              "taal": qp.get("taal", "") if qp.get("taal", "") in ("nl", "en", "de", "fr", "es") else ((vorig.lang or "") if vorig else "")}
+    keus = {"stijl": (getattr(vorig, "stijl", "") or "foto") if vorig else "foto",
+            "stem": (getattr(vorig, "stem", "") or "") if vorig else "",
+            "muziek": (getattr(vorig, "muziek", "") or "") if vorig else "",
+            "onderaan": (getattr(vorig, "onderaan", "") or "").replace("auto-site", "") if vorig else ""}
+    return render(request, "video.html", c, lang, videos=videos, actief=actief, over=over, limiet=limiet, vooraf=vooraf, keus=keus, muziek=VA.MUZIEK,
                   bezig=bezig, va_klaar=VA.klaar(), plus=video_plus(db, c), echt_kost=VA.ECHT_KOST,
                   zaal=_zaal_info(db, videos, lang) if bezig else None,
                   plus_aangevraagd=bool(subs_van(db, c).get("videoplus") and subs_van(db, c)["videoplus"].status == "aangevraagd"))
@@ -746,7 +754,7 @@ def video_page(request: Request, db=Depends(get_db)):
 
 @app.post("/video/nieuw")
 async def video_nieuw(request: Request, title: str = Form(...), price: str = Form("0"), description: str = Form(""),
-                      vlang: str = Form("nl"), stijl: str = Form("foto"), muziek: str = Form(""), stem: str = Form(""), winkel: str = Form(""), site: str = Form(""), soort: str = Form("gewoon"), beweging: str = Form(""), fotos: list[UploadFile] = File(default=[]),
+                      vlang: str = Form("nl"), stijl: str = Form("foto"), muziek: str = Form(""), stem: str = Form(""), winkel: str = Form(""), site: str = Form(""), onderaan: str = Form(""), soort: str = Form("gewoon"), beweging: str = Form(""), fotos: list[UploadFile] = File(default=[]),
                       clip: UploadFile | None = File(None), db=Depends(get_db)):
     c, lang = company_ctx(request, db)
     if c.is_demo:
@@ -812,6 +820,7 @@ async def video_nieuw(request: Request, title: str = Form(...), price: str = For
               muziek=muziek if muziek in VA.MUZIEK_KEYS else "",
               stem=stem if stem in VA.STEMMEN else "", echt=echt, beweging=(beweging.strip()[:600] if echt else ""),
               winkel=(winkel.strip() or c.name)[:255], site=(site.strip() or c.website or "")[:255],
+              onderaan=onderaan if onderaan in ("naam", "site") else ("auto-site" if not winkel.strip() and site.strip() else ""),
               clip=clip_pad)
     db.add(v)
     db.commit()

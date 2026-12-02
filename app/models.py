@@ -268,6 +268,7 @@ class Video(Base):
     clip_sec = Column(Float, default=0.0)         # lengte van het eigen filmpje in seconden (max 30)
     winkel = Column(String(255), default="")      # naam van de winkel in het filmpje
     site = Column(String(255), default="")        # website in het filmpje
+    onderaan = Column(String(10), default="")     # onderste regel: "naam", "site" of leeg (het kantoor kiest)
     media_tokens = Column(Text, default="")      # komma-gescheiden
     voiceover = Column(Text, default="")
     status = Column(String(20), default="pending")  # pending / processing / completed / failed
@@ -308,6 +309,7 @@ def init_db():
                 con.execute(_sql("ALTER TABLE nocturo_video ADD COLUMN IF NOT EXISTS beweging TEXT DEFAULT ''"))
                 con.execute(_sql("ALTER TABLE nocturo_video ADD COLUMN IF NOT EXISTS clip VARCHAR(255) DEFAULT ''"))
                 con.execute(_sql("ALTER TABLE nocturo_video ADD COLUMN IF NOT EXISTS clip_sec FLOAT DEFAULT 0"))
+                con.execute(_sql("ALTER TABLE nocturo_video ADD COLUMN IF NOT EXISTS onderaan VARCHAR(10) DEFAULT ''"))
                 con.execute(_sql("ALTER TABLE nocturo_klant ADD COLUMN IF NOT EXISTS doeltaal VARCHAR(5) DEFAULT ''"))
                 con.execute(_sql("ALTER TABLE nocturo_klant ADD COLUMN IF NOT EXISTS kanalen TEXT DEFAULT ''"))
                 con.execute(_sql("ALTER TABLE nocturo_klant ADD COLUMN IF NOT EXISTS diepte VARCHAR(10) DEFAULT 'grondig'"))
@@ -329,6 +331,8 @@ def init_db():
                     con.execute(_sql("ALTER TABLE nocturo_video ADD COLUMN clip VARCHAR(255) DEFAULT ''"))
                 if "clip_sec" not in kols:
                     con.execute(_sql("ALTER TABLE nocturo_video ADD COLUMN clip_sec FLOAT DEFAULT 0"))
+                if "onderaan" not in kols:
+                    con.execute(_sql("ALTER TABLE nocturo_video ADD COLUMN onderaan VARCHAR(10) DEFAULT ''"))
                 kk = [r[1] for r in con.execute(_sql("PRAGMA table_info(nocturo_klant)"))]
                 if kk and "doeltaal" not in kk:
                     con.execute(_sql("ALTER TABLE nocturo_klant ADD COLUMN doeltaal VARCHAR(5) DEFAULT ''"))

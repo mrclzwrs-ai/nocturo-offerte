@@ -375,7 +375,7 @@ def _modificaties(v, bronnen: list, base_url: str, shop_name: str, website: str,
         "product_image.source": b1, "image_2.source": b2, "image_3.source": b3, "image_4.source": b4,
         "voiceover_audio.source": v.voiceover,
         "voiceover_audio.provider": f"elevenlabs model_id=eleven_turbo_v2_5 voice_id={STEMMEN.get(getattr(v, 'stem', '') or '', VOICE_IDS[lang])} language_code={lang}",
-        "website.text": re.sub(r"^https?://(www\.)?", "", (website or shop_name)).rstrip("/"), "cta.text": f"{({'dienst': CTA_DIENST, 'merk': CTA_MERK}.get(dienst if isinstance(dienst, str) else ('dienst' if dienst else 'product'), CTA))[lang]}{shop_name}",
+        "website.text": re.sub(r"^https?://(www\.)?", "", (website or shop_name)).rstrip("/"), "cta.text": _cta_tekst(lang, dienst, _onderaan(v, shop_name, website)),
         "music.source": f"{base_url}/static/muziek/{kies_muziek(getattr(v, 'muziek', '') or '', getattr(v, 'stijl', '') or STANDAARD_STIJL)}.mp3"}
 
 
@@ -519,6 +519,19 @@ def _video_bron(template_id: str) -> dict:
     return bron
 
 
+def _kaal_web(adres: str) -> str:
+    return re.sub(r"^https?://(www\.)?", "", adres or "").rstrip("/")
+
+
+def _onderaan(v, shop_name: str, website: str) -> str:
+    """Wat er achter "Bestel nu bij" komt: de gekozen naam of website. Niets gekozen: de naam;
+    was de naam ook leeg gelaten maar de website wel ingevuld, dan de website."""
+    keus = getattr(v, "onderaan", "") or ""
+    if keus in ("site", "auto-site") and website:
+        return _kaal_web(website)
+    return shop_name
+
+
 def _cta_tekst(lang: str, dienst, shop_name: str) -> str:
     soort = dienst if isinstance(dienst, str) else ("dienst" if dienst else "product")
     return f"{({'dienst': CTA_DIENST, 'merk': CTA_MERK}.get(soort, CTA))[lang]}{shop_name}"
@@ -546,7 +559,7 @@ def _render_montage(v, bronnen: list, base_url: str, shop_name: str, website: st
         "title": v.title or "",
         "price": prijs_tekst(v.price) if v.price else "",
         "website": re.sub(r"^https?://(www\.)?", "", (website or shop_name)).rstrip("/"),
-        "cta": _cta_tekst(lang, dienst, shop_name),
+        "cta": _cta_tekst(lang, dienst, _onderaan(v, shop_name, website)),
         "media": media,
         "voice": {"text": v.voiceover,
                   "voiceId": STEMMEN.get(getattr(v, "stem", "") or "", VOICE_IDS[lang]),
