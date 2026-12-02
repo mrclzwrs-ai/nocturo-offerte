@@ -423,7 +423,7 @@ def _clip_verwerken(pad: str, vol_beeld: bool):
     if abs(rot) in (90, 270):
         w, h = h, w
     if not w or not h:
-        raise RuntimeError("Eigen filmpje kon niet gelezen worden")
+        raise RuntimeError("CLIP_FORMAAT: eigen filmpje kon niet gelezen worden")
     duur = min(float((d.get("format") or {}).get("duration") or 0) or CLIP_MAX, CLIP_MAX)
     if vol_beeld and w / h > 0.75:
         # waar staat het onderwerp? (beeld uit het midden van het filmpje)
@@ -447,7 +447,7 @@ def _clip_verwerken(pad: str, vol_beeld: bool):
                             "-map", "[v]", "-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "26", "-threads", "2",
                             "-movflags", "+faststart", uit], capture_output=True, text=True, timeout=900)
         if r.returncode != 0 or not os.path.exists(uit):
-            raise RuntimeError("Eigen filmpje omzetten mislukt: " + (r.stderr or "")[-300:])
+            raise RuntimeError("CLIP_FORMAAT: eigen filmpje omzetten mislukt: " + (r.stderr or "")[-300:])
         mp4 = open(uit, "rb").read()
         beeld = subprocess.run(["ffmpeg", "-v", "error", "-ss", f"{duur / 2:.2f}", "-i", uit, "-frames:v", "1",
                                 "-f", "image2", "-c:v", "mjpeg", "-q:v", "4", "-"], capture_output=True, timeout=60).stdout
