@@ -97,6 +97,7 @@ def kies_muziek(gekozen: str, stijl: str) -> str:
 # Aan met MONTAGE_AAN=1 plus RENDER_MONTAGE_API_KEY en MONTAGE_SECRET; uit = weer Creatomate.
 MONTAGE_FLOW = "shopreels-montage/renderReel"
 MONTAGE_MAX_WACHT = 20 * 60
+MUZIEK_VOLUME = 0.3   # muziek onder de stem (1 = vol)
 
 
 def montage_aan() -> bool:
@@ -588,6 +589,8 @@ def _render_montage(v, bronnen: list, base_url: str, shop_name: str, website: st
                   "voiceId": STEMMEN.get(getattr(v, "stem", "") or "", VOICE_IDS[lang]),
                   "model": "eleven_multilingual_v2"},
         "music": f"{base_url}/static/muziek/{kies_muziek(getattr(v, 'muziek', '') or '', stijl)}.mp3",
+        # 0.1 (de standaard van de machine) was onder de stem bijna niet te horen (3 dec 2026)
+        "musicVolume": MUZIEK_VOLUME,
     }
     r = requests.post("https://api.render.com/v1/flow-runs", timeout=60,
                       headers={"Authorization": f"Bearer {os.environ['RENDER_MONTAGE_API_KEY']}",
@@ -596,7 +599,7 @@ def _render_montage(v, bronnen: list, base_url: str, shop_name: str, website: st
     if r.status_code >= 300:
         raise RuntimeError(f"Montagemachine {r.status_code}: {r.text[:200]}")
     v.render_id = "m:" + job_id
-    print(f"Video {v.id}: montage gestart ({stijl}, {len(media)} beelden)")
+    print(f"Video {v.id}: montage gestart ({stijl}, {len(media)} beelden, muziek {job['music'].rsplit('/', 1)[-1]})")
     from .verbruik import noteer, STEM_PER_TEKEN, MONTAGE_PER_FILM
     tekens = len(v.voiceover or "")
     noteer("elevenlabs", "stem", company_id=v.company_id, tekens=tekens, usd=tekens * STEM_PER_TEKEN)
