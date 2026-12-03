@@ -25,6 +25,7 @@ from .handleiding import handleiding_in
 from . import video as VA
 from .sa import klant as SA
 from . import kantoor as K
+from . import logboek as LB
 from .seed import DEMO_EMAIL, ensure_demo
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -56,6 +57,7 @@ def _startup():
         KLT.herstel_na_herstart()
     except Exception as ex:
         print("Klanten herstarten mislukt:", ex)
+    LB.start_dagelijks()
 
 
 # Vaste gratis vriendenaccounts die Marcel via Claude laat aanmaken.
@@ -382,6 +384,7 @@ def register(request: Request, name: str = Form(...), email: str = Form(...), pa
                 lang=ul, default_vat=vat)
     db.add(c)
     db.commit()
+    LB.log(f"NIEUW ACCOUNT #{c.id} | {c.name} | {c.email} | land={c.country or '-'} | taal={c.lang}")
     request.session.clear()
     request.session["cid"] = c.id
     return go("/kantoor")
@@ -457,6 +460,7 @@ def kantoor(request: Request, db=Depends(get_db)):
 
 def _meld_aan_marcel(company, app_key: str):
     """Stuur Marcel een mailtje bij een nieuwe aanvraag (alleen als mail is ingesteld)."""
+    LB.log(f"HUURAANVRAAG #{company.id} | {company.name} | {company.email} | app={app_key}")
     if not (mail_ready() and ADMIN_EMAIL):
         return
     try:
@@ -601,6 +605,7 @@ def _zet_app(db, company_id: int, key: str, status: str):
 
 def _meld_betaling(company, onderwerp: str, tekst: str):
     """Kort mailtje aan Marcel als er iets met een betaling gebeurt (alleen als mail is ingesteld)."""
+    LB.log(f"BETALING {onderwerp}" + (f" | #{company.id} {company.email}" if company is not None else ""))
     if not (mail_ready() and ADMIN_EMAIL):
         return
     try:
@@ -1591,6 +1596,7 @@ def admin_action(cid: int, request: Request, action: str = Form(...), db=Depends
             sub.status = nieuw
             sub.updated_at = now
     db.commit()
+    LB.log(f"BEHEER-ACTIE #{x.id} | {x.email} | {action}")
     return go("/beheer")
 
 
