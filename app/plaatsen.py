@@ -6,6 +6,10 @@ Facebook doet Instagram zelf mee (instelling in Instagram), dus daar maken we ni
 """
 import json
 import re
+import threading
+
+_BEZIG = set()          # filmpjes waarvoor nu teksten gemaakt worden (niet dubbel maken)
+_SLOT = threading.Lock()
 
 KANALEN = ["instagram", "tiktok", "youtube", "threads", "x"]
 MET_FILMPJE = {"instagram", "tiktok", "youtube"}
@@ -67,15 +71,56 @@ Geef ALLEEN geldige JSON terug, zonder uitleg, precies zo: {{"instagram": "...",
     raise RuntimeError("Geen plaatsteksten gekregen")
 
 
-def teksten_van(v, winkel: str, site: str, db) -> dict:
-    """De bewaarde teksten, of nieuwe maken (één keer per filmpje) en bewaren."""
+def _bewaard(v) -> dict | None:
     try:
         d = json.loads(v.teksten or "{}")
         if all(d.get(k) for k in KANALEN):
             return d
     except ValueError:
         pass
-    d = maak_teksten(v, winkel, site)
-    v.teksten = json.dumps(d, ensure_ascii=False)
-    db.commit()
-    return d
+    return None
+
+
+def teksten_van(v, winkel: str, site: str, db) -> dict:
+    """De bewaarde teksten, of nieuwe maken (één keer per filmpje) en bewaren.
+    Wordt er al aan gewerkt (vooraf, of de klant tikte twee keer), dan even wachten op dat werk."""
+    import time
+    d = _bewaard(v)
+    if d:
+        return d
+    for _ in range(60):                       # hoogstens een minuut wachten op het werk dat al loopt
+        with _SLOT:
+            if v.id not in _BEZIG:
+                _BEZIG.add(v.id)
+                break
+        time.sleep(1)
+        db.refresh(v)
+        d = _bewaard(v)
+        if d:
+            return d
+    try:
+        db.refresh(v)
+        d = _bewaard(v) or maak_teksten(v, winkel, site)
+        v.teksten = json.dumps(d, ensure_ascii=False)
+        db.commit()
+        return d
+    finally:
+        _BEZIG.discard(v.id)
+
+
+def vooraf_maken(video_id: int):
+    """Zodra het filmpje klaar is de teksten alvast maken, dan opent Plaatsen meteen."""
+    def werk():
+        from .models import SessionLocal, Video, Company
+        from .verbruik import voor
+        try:
+            with SessionLocal() as db:
+                v = db.get(Video, video_id)
+                if not v or v.status != "completed" or _bewaard(v):
+                    return
+                c = db.get(Company, v.company_id)
+                voor(v.company_id, "plaatsteksten")
+                teksten_van(v, v.winkel or (c.name if c else ""), v.site or (c.website if c else "") or "", db)
+        except Exception as ex:
+            print(f"Video {video_id}: plaatsteksten vooraf mislukt:", ex)
+    threading.Thread(target=werk, daemon=True).start()

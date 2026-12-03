@@ -161,7 +161,7 @@
       {% endif %}
       <h3 style="font-size:17px">{{ v.title }}</h3>
       <div class="mono hint">{{ DATE(v.created_at) }} · {{ v.lang|upper }}{% if v.echt %} · {{ K('v_echt') }}{% endif %}{% if v.stijl and v.created_at and v.created_at.strftime('%Y-%m-%d %H:%M') > '2026-11-25 16:41' %} · {{ K('st_' ~ v.stijl) }}{% endif %}</div>
-      {% if v.status == 'completed' %}<button type="button" class="knop deel" data-url="/video/{{ v.id }}/download" data-naam="{{ (v.title or 'filmpje')|replace('"','') }}">{{ K('v_deel') }}</button> <a class="knop lijn" href="{{ v.url }}" target="_blank" rel="noopener">{{ K('v_watch') }}</a> <a class="knop oranjevol" href="/video/{{ v.id }}/plaatsen">{{ K('pl_knop') }}</a>
+      {% if v.status == 'completed' %}<button type="button" class="knop deel" data-url="/video/{{ v.id }}/download" data-naam="{{ (v.title or 'filmpje')|replace('"','') }}">{{ K('v_deel') }}</button> <a class="knop lijn" href="{{ v.url }}" target="_blank" rel="noopener">{{ K('v_watch') }}</a> <a class="knop oranjevol pl-knop" href="/video/{{ v.id }}/plaatsen">{{ K('pl_knop') }}</a>
       {% elif v.status == 'failed' and (v.error or '').startswith(('CLIP_FORMAAT', 'Eigen filmpje')) %}<span class="kt-noot" style="color:var(--rood)">{{ K('v_clip_formaat') }}</span>
       {% elif v.status == 'failed' %}<span class="kt-noot" style="color:var(--rood)">{{ K('v_failed') }}</span>
         <form method="post" action="/video/{{ v.id }}/opnieuw"><button class="knop">{{ K('v_retry') }}</button></form>
@@ -186,7 +186,17 @@
 {% endif %}
 {% endif %}
 {% endblock %}
-{% block scripts %}<script>
+{% block scripts %}<style>@keyframes pl-draai{to{transform:rotate(360deg)}}.pl-draai{display:inline-block;width:14px;height:14px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:pl-draai .8s linear infinite;vertical-align:-2px;margin-right:6px}</style>
+<script>
+/* Plaatsen: meteen laten zien dat het kantoor bezig is, en niet nog eens laten tikken */
+document.querySelectorAll('.pl-knop').forEach(function(a){
+  a.addEventListener('click',function(e){
+    if(a.dataset.bezig){e.preventDefault();return;}
+    a.dataset.bezig='1'; a.style.opacity='.8';
+    a.innerHTML='<span class="pl-draai"></span>'+{{ K('pl_bezig')|tojson }};
+  });
+});
+</script><script>
 /* Bewaren of delen: het iPad/iPhone-deelmenu (Foto's, WhatsApp, iCloud ...). Eerst het filmpje ophalen, dan delen. */
 (function(){
   var T={bezig:{{ K('v_deel_bezig')|tojson }},klaar:{{ K('v_deel_klaar')|tojson }},fout:{{ K('v_deel_fout')|tojson }},start:{{ K('v_deel')|tojson }}};

@@ -640,6 +640,8 @@ def montage_klaar(db, v, film: bytes, base_url: str):
         # het eigen filmpje zit nu in de film; onze kopie mag weg (opslag blijft klein)
         db.query(_M).filter(_M.token == v.clip).delete()
     db.commit()
+    from .plaatsen import vooraf_maken
+    vooraf_maken(v.id)
 
 
 def _render(v, bronnen: list, base_url: str, shop_name: str, website: str, dienst: bool):
@@ -860,6 +862,9 @@ def ververs(db, videos):
             continue
         if d.get("status") == "succeeded" and d.get("url"):
             v.status, v.url, v.thumb = "completed", d["url"], d.get("snapshot_url") or ""
+            from .plaatsen import vooraf_maken
+            db.commit()
+            vooraf_maken(v.id)
             if getattr(v, "clip", "") and not v.clip.startswith("/"):
                 # het eigen filmpje zit nu in de film; onze kopie mag weg (opslag blijft klein)
                 from .models import Media as _M3

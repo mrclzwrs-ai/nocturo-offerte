@@ -281,6 +281,8 @@ TEKSTEN.update({
                         "Tipp vom Büro: Hier funktionieren kurze Texte besser als Videos. Deshalb nur Text.",
                         "Conseil du bureau : ici, les textes courts marchent mieux que les vidéos. D'où juste un texte.",
                         "Consejo de la oficina: aquí funcionan mejor los textos cortos que los vídeos. Por eso solo texto."],
+    "pl_bezig": ["Even geduld, het kantoor schrijft je teksten…", "One moment, the office is writing your texts…", "Einen Moment, das Büro schreibt Ihre Texte…",
+                 "Un instant, le bureau écrit vos textes…", "Un momento, la oficina está escribiendo tus textos…"],
     "pl_kopieer": ["Kopieer tekst", "Copy text", "Text kopieren", "Copier le texte", "Copiar texto"],
     "pl_gekopieerd": ["Gekopieerd", "Copied", "Kopiert", "Copié", "Copiado"],
     "pl_deel": ["Deel filmpje", "Share video", "Video teilen", "Partager la vidéo", "Compartir vídeo"],
