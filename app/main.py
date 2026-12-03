@@ -831,7 +831,10 @@ async def video_nieuw(request: Request, title: str = Form(...), price: str = For
               muziek=muziek if muziek in VA.MUZIEK_KEYS else "",
               stem=stem if stem in VA.STEMMEN else "", echt=echt, beweging=(beweging.strip()[:600] if echt else ""),
               winkel=(winkel.strip() or c.name)[:255], site=(site.strip() or c.website or "")[:255],
-              onderaan=onderaan if onderaan in ("naam", "site") else ("auto-site" if not winkel.strip() and site.strip() else ""),
+              # naam leeg gelaten maar website wel ingevuld: dan altijd de website onderaan (zoals de hint belooft),
+              # ook als "naam" nog van het vorige filmpje aan stond
+              onderaan=("auto-site" if onderaan != "site" and not winkel.strip() and site.strip()
+                        else onderaan if onderaan in ("naam", "site") else ""),
               clip=clip_pad)
     db.add(v)
     db.commit()
