@@ -447,7 +447,9 @@ def kantoor(request: Request, db=Depends(get_db)):
     gehuurd = [x for x in K.kaarten(c, subs) if x["status"] == "actief"]
     totaal = 0.0 if (beheerder or vriend) else K.maandbedrag(c, subs)
     cr = subs.get("controlroom")
-    return render(request, "kantoor.html", c, lang, kaarten=kaarten, actief=actief, gehuurd=gehuurd,
+    from . import snelstart as _SS
+    return render(request, "kantoor.html", c, lang, SS_titel=_SS.ui("titel", lang), SS_kaart=_SS.ui("kaart", lang),
+                  SS_knop=_SS.ui("kaart_knop", lang), kaarten=kaarten, actief=actief, gehuurd=gehuurd,
                   totaal=totaal, cr=cr, prijs_cr=K.PRIJS_CONTROLROOM, prijs_los=K.PRIJS_LOS,
                   dagen=c.trial_days_left(), vriend=vriend, beheerder=beheerder,
                   maten=K.MATEN, mijn_maat=K.maat_van(subs), maat_wacht=K.maat_aangevraagd(subs))
@@ -749,6 +751,18 @@ def _zaal_info(db, videos, lang):
         zeg.append(("video", K.k("zl_monteer", lang)))
         zeg.append(("pling", K.k("zl_bijna", lang)))
     return {"clips": ZA.clips(db), "zeg": zeg}
+
+
+@app.get("/snelstart", response_class=HTMLResponse)
+@app.get("/snelstart/{n}", response_class=HTMLResponse)
+def snelstart(request: Request, n: int = 0, db=Depends(get_db)):
+    """Korte cursus "Verkopen met je kantoor": 5 lessen, elk met een opdracht in het kantoor."""
+    from . import snelstart as SS
+    c, lang = company_ctx(request, db)
+    lessen = SS.lessen(lang)
+    les = lessen[n - 1] if 1 <= n <= len(lessen) else None
+    return render(request, "snelstart.html", c, lang, lessen=lessen, les=les, n=n, slot=n > len(lessen),
+                  S=lambda k: SS.ui(k, lang), opmaak=SS.opmaak, cursus_url=SS.CURSUS_URL)
 
 
 @app.get("/video", response_class=HTMLResponse)

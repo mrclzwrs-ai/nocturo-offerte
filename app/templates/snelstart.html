@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}Nocturo · {{ S('titel') }}{% endblock %}
+{% block content %}
+<div class="kt-kop"><div><h2>{{ K('office') }}</h2><h1>{{ S('titel') }}</h1></div></div>
+
+{% if les is none and not slot %}
+<section class="paneel">
+  <p style="font-size:17px">{{ S('sub') }}</p>
+  <ol style="padding-left:22px;line-height:1.9;font-size:16px">
+    {% for l in lessen %}<li><a href="/snelstart/{{ loop.index }}">{{ l.titel }}</a></li>{% endfor %}
+  </ol>
+  <a class="knop groot" href="/snelstart/1">{{ S('start') }}</a>
+</section>
+{% elif slot %}
+<section class="paneel ss-les">
+  <h2 style="margin-top:0">{{ S('slot_titel') }}</h2>
+  {{ opmaak(S('slot_tekst'))|safe }}
+  <p><a class="knop groot" href="{{ cursus_url }}" target="_blank" rel="noopener">{{ S('slot_knop') }}</a></p>
+  <p><a href="/snelstart">{{ S('overzicht') }}</a></p>
+</section>
+{% else %}
+<section class="paneel ss-les">
+  <p class="hint" style="margin:0 0 6px">{{ S('les') }} {{ n }} / {{ lessen|length }}</p>
+  <h2 style="margin-top:0">{{ les.titel }}</h2>
+  {{ opmaak(les.tekst)|safe }}
+  <div style="border-left:4px solid #37dac3;background:#eefbf8;padding:14px 16px;border-radius:8px;margin:18px 0">
+    <b>{{ S('doe') }}</b>
+    {{ opmaak(les.opdracht)|safe }}
+    <a class="knop" href="{{ les.link }}">{{ les.knop }}</a>
+  </div>
+  <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap">
+    {% if n > 1 %}<a class="knop lijn" href="/snelstart/{{ n - 1 }}">{{ S('vorige') }}</a>{% else %}<a class="knop lijn" href="/snelstart">{{ S('overzicht') }}</a>{% endif %}
+    <a class="knop" href="/snelstart/{{ n + 1 }}">{{ S('volgende') }}</a>
+  </div>
+</section>
+{% endif %}
+<style>.ss-les p{font-size:16.5px;line-height:1.65}</style>
+{% endblock %}
