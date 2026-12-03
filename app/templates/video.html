@@ -161,7 +161,7 @@
       {% endif %}
       <h3 style="font-size:17px">{{ v.title }}</h3>
       <div class="mono hint">{{ DATE(v.created_at) }} · {{ v.lang|upper }}{% if v.echt %} · {{ K('v_echt') }}{% endif %}{% if v.stijl and v.created_at and v.created_at.strftime('%Y-%m-%d %H:%M') > '2026-11-25 16:41' %} · {{ K('st_' ~ v.stijl) }}{% endif %}</div>
-      {% if v.status == 'completed' %}<button type="button" class="knop deel" data-url="/video/{{ v.id }}/download" data-naam="{{ (v.title or 'filmpje')|replace('"','') }}">{{ K('v_deel') }}</button> <a class="knop lijn" href="{{ v.url }}" target="_blank" rel="noopener">{{ K('v_watch') }}</a>
+      {% if v.status == 'completed' %}<button type="button" class="knop deel" data-url="/video/{{ v.id }}/download" data-naam="{{ (v.title or 'filmpje')|replace('"','') }}">{{ K('v_deel') }}</button> <a class="knop lijn" href="{{ v.url }}" target="_blank" rel="noopener">{{ K('v_watch') }}</a> <a class="knop oranjevol" href="/video/{{ v.id }}/plaatsen">{{ K('pl_knop') }}</a>
       {% elif v.status == 'failed' and (v.error or '').startswith(('CLIP_FORMAAT', 'Eigen filmpje')) %}<span class="kt-noot" style="color:var(--rood)">{{ K('v_clip_formaat') }}</span>
       {% elif v.status == 'failed' %}<span class="kt-noot" style="color:var(--rood)">{{ K('v_failed') }}</span>
         <form method="post" action="/video/{{ v.id }}/opnieuw"><button class="knop">{{ K('v_retry') }}</button></form>
@@ -212,4 +212,4 @@
     });
   });
 })();
-</script>{% if bezig %}{% if zaal and zaal.clips %}<script>window.ZAAL_POLL=20000;</script>{% else %}<script>setTimeout(function(){location.reload()},10000);</script>{% endif %}{% endif %}{% endblock %}
+</script>{% if bezig %}{% if zaal and zaal.clips %}<script>window.ZAAL_POLL=20000;</script>{% else %}<script>setTimeout(function(){location.href='/video?wacht={{ bezig_id }}'},10000);</script>{% endif %}{% endif %}{% endblock %}

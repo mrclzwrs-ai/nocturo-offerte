@@ -746,6 +746,13 @@ def video_page(request: Request, db=Depends(get_db)):
     over, limiet = VA.tegoed(db, c.id, actief, video_plus(db, c), _filmpjes(db, c))
     bezig = any(v.status in ("pending", "processing") for v in videos)
     qp = request.query_params
+    # stond de klant op het filmpje te wachten en is het nu klaar: meteen door naar Plaatsen
+    wacht = qp.get("wacht", "")
+    if wacht.isdigit():
+        w = next((x for x in videos if x.id == int(wacht)), None)
+        if w and w.status == "completed":
+            return go(f"/video/{w.id}/plaatsen")
+    bezig_id = next((x.id for x in videos if x.status in ("pending", "processing")), "")
     # de keuzes van het vorige filmpje blijven staan, dan hoeft de klant niets opnieuw in te stellen
     vorig = videos[0] if videos else None
     vorige_naam = (vorig.winkel or "") if vorig else ""
@@ -762,7 +769,7 @@ def video_page(request: Request, db=Depends(get_db)):
             "muziek": (getattr(vorig, "muziek", "") or "") if vorig else "",
             "onderaan": (getattr(vorig, "onderaan", "") or "").replace("auto-site", "") if vorig else ""}
     return render(request, "video.html", c, lang, videos=videos, actief=actief, over=over, limiet=limiet, vooraf=vooraf, keus=keus, muziek=VA.MUZIEK,
-                  bezig=bezig, va_klaar=VA.klaar(), plus=video_plus(db, c), echt_kost=VA.ECHT_KOST,
+                  bezig=bezig, bezig_id=bezig_id, va_klaar=VA.klaar(), plus=video_plus(db, c), echt_kost=VA.ECHT_KOST,
                   zaal=_zaal_info(db, videos, lang) if bezig else None,
                   plus_aangevraagd=bool(subs_van(db, c).get("videoplus") and subs_van(db, c)["videoplus"].status == "aangevraagd"))
 
@@ -906,6 +913,28 @@ def video_download(vid: int, request: Request, db=Depends(get_db)):
     if r.headers.get("Content-Length"):
         headers["Content-Length"] = r.headers["Content-Length"]
     return StreamingResponse(r.iter_content(64 * 1024), media_type="video/mp4", headers=headers)
+
+@app.get("/video/{vid}/plaatsen", response_class=HTMLResponse)
+def video_plaatsen(vid: int, request: Request, db=Depends(get_db)):
+    """Zelf plaatsen: per kanaal een kant-en-klare tekst, het filmpje delen en de app openen."""
+    from urllib.parse import quote
+    from . import plaatsen as PL
+    from .verbruik import voor
+    c, lang = company_ctx(request, db)
+    v = db.get(Video, vid)
+    if not v or v.company_id != c.id or v.status != "completed":
+        return go("/video")
+    voor(c.id, "plaatsteksten")
+    try:
+        teksten = PL.teksten_van(v, v.winkel or c.name, v.site or c.website or "", db)
+    except Exception as ex:
+        print(f"Video {v.id}: plaatsteksten mislukt:", ex)
+        flash(request, K.k("pl_fout", lang), "fout")
+        return go("/video")
+    kanalen = [{"key": k, "naam": PL.NAAM[k], "tekst": teksten[k], "filmpje": k in PL.MET_FILMPJE,
+                "open": PL.OPEN[k].format(tekst=quote(teksten[k]))} for k in PL.KANALEN]
+    return render(request, "plaatsen.html", c, lang, v=v, kanalen=kanalen)
+
 
 @app.post("/video/{vid}/opnieuw")
 def video_opnieuw(vid: int, request: Request, db=Depends(get_db)):

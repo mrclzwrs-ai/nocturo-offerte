@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+{% block title %}Nocturo · {{ K('pl_titel') }}{% endblock %}
+{% block content %}
+<p><a href="/video">{{ K('pl_terug') }}</a></p>
+<div class="kt-kop">
+  <div><h2>Video Ads</h2><h1>{{ K('pl_titel') }}</h1></div>
+</div>
+<section class="paneel" style="display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap">
+  <video src="{{ v.url }}" poster="{{ v.thumb }}" controls playsinline preload="none" style="width:150px;border-radius:8px;background:#000;aspect-ratio:9/16"></video>
+  <div style="flex:1;min-width:220px">
+    <h3 style="font-size:18px;margin-top:0">{{ v.title }}</h3>
+    <p class="hint">{{ K('pl_uitleg') }}</p>
+    <ol class="hint" style="padding-left:20px">
+      <li>{{ K('pl_stap1') }}</li>
+      <li>{{ K('pl_stap2') }}</li>
+      <li>{{ K('pl_stap3') }}</li>
+    </ol>
+    <p class="hint"><b>Facebook:</b> {{ K('pl_facebook') }}</p>
+  </div>
+</section>
+
+{% for k in kanalen %}
+<section class="paneel pl-kanaal">
+  <h2 style="margin-top:0">{{ k.naam }}</h2>
+  {% if not k.filmpje %}<p class="hint">💡 {{ K('pl_alleen_tekst') }}</p>{% endif %}
+  <textarea class="pl-tekst" rows="{{ 6 if k.key in ['instagram', 'youtube', 'threads'] else 4 }}" style="width:100%;box-sizing:border-box">{{ k.tekst }}</textarea>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
+    <button type="button" class="knop lijn kopieer">1. {{ K('pl_kopieer') }}</button>
+    {% if k.filmpje %}
+    <button type="button" class="knop deel" data-url="/video/{{ v.id }}/download" data-naam="{{ (v.title or 'filmpje')|replace('"','') }}">2. {{ K('pl_deel') }}</button>
+    <a class="knop lijn" href="{{ k.open }}" target="_blank" rel="noopener">{{ K('pl_open', naam=k.naam) }}</a>
+    {% else %}
+    <a class="knop" href="{{ k.open }}" target="_blank" rel="noopener">2. {{ K('pl_plaats_tekst', naam=k.naam) }}</a>
+    {% endif %}
+  </div>
+</section>
+{% endfor %}
+<p class="hint">{{ K('pl_wij_plaatsen') }}</p>
+{% endblock %}
+{% block scripts %}<script>
+(function(){
+  var K={gekopieerd:{{ K('pl_gekopieerd')|tojson }},kopieer:{{ K('pl_kopieer')|tojson }}};
+  document.querySelectorAll('.pl-kanaal').forEach(function(s){
+    var b=s.querySelector('.kopieer'), t=s.querySelector('.pl-tekst');
+    b.addEventListener('click',function(){
+      function klaar(){ b.textContent='✓ '+K.gekopieerd; setTimeout(function(){b.textContent='1. '+K.kopieer;},2500); }
+      if(navigator.clipboard&&navigator.clipboard.writeText){ navigator.clipboard.writeText(t.value).then(klaar).catch(function(){t.select();document.execCommand('copy');klaar();}); }
+      else { t.select(); document.execCommand('copy'); klaar(); }
+    });
+  });
+})();
+/* Filmpje delen via het deelmenu van de iPad/iPhone (Instagram, TikTok, YouTube ...). */
+(function(){
+  var T={bezig:{{ K('v_deel_bezig')|tojson }},klaar:{{ K('v_deel_klaar')|tojson }},fout:{{ K('v_deel_fout')|tojson }}};
+  document.querySelectorAll('.deel').forEach(function(b){
+    var start=b.textContent, bestand=null;
+    function deel(){
+      if(navigator.canShare&&navigator.canShare({files:[bestand]})){
+        navigator.share({files:[bestand]}).then(function(){b.textContent=start;})
+          .catch(function(e){ b.textContent=(e&&e.name==='AbortError')?start:T.klaar; });
+      } else {
+        var a=document.createElement('a');a.href=URL.createObjectURL(bestand);a.download=bestand.name;document.body.appendChild(a);a.click();a.remove();
+        b.textContent=start;
+      }
+    }
+    b.addEventListener('click',function(){
+      if(bestand){deel();return;}
+      b.textContent=T.bezig;b.disabled=true;
+      fetch(b.dataset.url,{credentials:'same-origin'}).then(function(r){if(!r.ok)throw new Error(r.status);return r.blob();})
+        .then(function(blob){
+          var naam=(b.dataset.naam||'filmpje').replace(/[^A-Za-z0-9_-]+/g,'-').replace(/^-+|-+$/g,'').slice(0,60)||'filmpje';
+          bestand=new File([blob],naam+'.mp4',{type:'video/mp4'});b.disabled=false;b.textContent=start;deel();})
+        .catch(function(){b.disabled=false;b.textContent=T.fout;});
+    });
+  });
+})();
+</script>{% endblock %}

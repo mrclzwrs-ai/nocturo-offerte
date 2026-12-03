@@ -271,6 +271,7 @@ class Video(Base):
     onderaan = Column(String(10), default="")     # onderste regel: "naam", "site" of leeg (het kantoor kiest)
     media_tokens = Column(Text, default="")      # komma-gescheiden
     voiceover = Column(Text, default="")
+    teksten = Column(Text, default="")            # json: plaatstekst per kanaal (tiktok, instagram, youtube, threads, x)
     status = Column(String(20), default="pending")  # pending / processing / completed / failed
     render_id = Column(String(100), default="")
     url = Column(String(500), default="")
@@ -311,6 +312,7 @@ def init_db():
                 con.execute(_sql("ALTER TABLE nocturo_video ADD COLUMN IF NOT EXISTS clip VARCHAR(255) DEFAULT ''"))
                 con.execute(_sql("ALTER TABLE nocturo_video ADD COLUMN IF NOT EXISTS clip_sec FLOAT DEFAULT 0"))
                 con.execute(_sql("ALTER TABLE nocturo_video ADD COLUMN IF NOT EXISTS onderaan VARCHAR(10) DEFAULT ''"))
+                con.execute(_sql("ALTER TABLE nocturo_video ADD COLUMN IF NOT EXISTS teksten TEXT DEFAULT ''"))
                 con.execute(_sql("ALTER TABLE nocturo_klant ADD COLUMN IF NOT EXISTS doeltaal VARCHAR(5) DEFAULT ''"))
                 con.execute(_sql("ALTER TABLE nocturo_klant ADD COLUMN IF NOT EXISTS kanalen TEXT DEFAULT ''"))
                 con.execute(_sql("ALTER TABLE nocturo_klant ADD COLUMN IF NOT EXISTS diepte VARCHAR(10) DEFAULT 'grondig'"))
@@ -334,6 +336,8 @@ def init_db():
                     con.execute(_sql("ALTER TABLE nocturo_video ADD COLUMN clip_sec FLOAT DEFAULT 0"))
                 if "onderaan" not in kols:
                     con.execute(_sql("ALTER TABLE nocturo_video ADD COLUMN onderaan VARCHAR(10) DEFAULT ''"))
+                if "teksten" not in kols:
+                    con.execute(_sql("ALTER TABLE nocturo_video ADD COLUMN teksten TEXT DEFAULT ''"))
                 kk = [r[1] for r in con.execute(_sql("PRAGMA table_info(nocturo_klant)"))]
                 if kk and "doeltaal" not in kk:
                     con.execute(_sql("ALTER TABLE nocturo_klant ADD COLUMN doeltaal VARCHAR(5) DEFAULT ''"))
