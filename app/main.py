@@ -749,6 +749,10 @@ def video_page(request: Request, db=Depends(get_db)):
     # de keuzes van het vorige filmpje blijven staan, dan hoeft de klant niets opnieuw in te stellen
     vorig = videos[0] if videos else None
     vorige_naam = (vorig.winkel or "") if vorig else ""
+    if vorige_naam == (c.name or ""):
+        # dat was onze eigen invulling (naam leeg gelaten -> accountnaam); niet als "ingevuld" laten staan,
+        # anders komt er de volgende keer stilletjes de accountnaam onderaan i.p.v. de website
+        vorige_naam = ""
     vooraf = {"titel": qp.get("titel", "")[:120], "omschrijving": qp.get("omschrijving", "")[:2000],
               "winkel": qp.get("winkel", "")[:255] or vorige_naam,
               "site": qp.get("site", "")[:255] or ((vorig.site or "") if vorig else "") or (c.website or ""),
