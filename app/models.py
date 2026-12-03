@@ -36,7 +36,7 @@ if DB_SCHEMA and not DATABASE_URL.startswith("sqlite"):
 SessionLocal = sessionmaker(bind=engine, autoflush=False)
 Base = declarative_base()
 
-TRIAL_DAYS = 14
+TRIAL_DAYS = 7
 
 
 class Company(Base):

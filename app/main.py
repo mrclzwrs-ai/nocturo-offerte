@@ -18,7 +18,7 @@ from . import ai
 from .calc import lines_of, notes_of, totals
 from .i18n import LANGS, LANG_NAMES, STEPS, d, date_str, money, number, t
 from .mailer import mail_ready, send_quote_mail
-from .models import AppSub, Company, StripeEvent, StripeSub, Media, Product, Quote, SAProfiel, SALead, SessionLocal, Video, VideoExtra, WebsiteCheck, init_db
+from .models import AppSub, Company, StripeEvent, StripeSub, Media, Product, Quote, SAProfiel, SALead, SessionLocal, Video, VideoExtra, WebsiteCheck, init_db, TRIAL_DAYS
 from . import check as WC
 from .vragen import vragen_in
 from .handleiding import handleiding_in
@@ -1548,7 +1548,7 @@ def admin_action(cid: int, request: Request, action: str = Form(...), db=Depends
         start = x.paid_until if x.paid_until and x.paid_until > now else now
         x.paid_until = start + timedelta(days=31)
     elif action == "proef":
-        x.trial_ends = max(x.trial_ends or now, now) + timedelta(days=14)
+        x.trial_ends = max(x.trial_ends or now, now) + timedelta(days=TRIAL_DAYS)
     elif action == "extra10":
         db.add(VideoExtra(company_id=x.id, maand=now.strftime("%Y-%m"), aantal=10))
     elif action == "aanuit":

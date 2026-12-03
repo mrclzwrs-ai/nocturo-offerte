@@ -24,7 +24,7 @@ _UI = {
     "email": ["E-mailadres", "Email address", "E-Mail-Adresse", "Adresse e-mail", "Correo electrónico"],
     "password": ["Wachtwoord", "Password", "Passwort", "Mot de passe", "Contraseña"],
     "no_account": ["Nog geen account?", "No account yet?", "Noch kein Konto?", "Pas encore de compte ?", "¿Aún no tienes cuenta?"],
-    "start_trial": ["Start 14 dagen gratis", "Start 14 days free", "14 Tage kostenlos testen", "Essai gratuit 14 jours", "Prueba 14 días gratis"],
+    "start_trial": ["Start 7 dagen gratis", "Start 7 days free", "7 Tage kostenlos testen", "Essai gratuit 7 jours", "Prueba 7 días gratis"],
     "try_demo": ["Bekijk de demo", "Try the demo", "Demo ansehen", "Voir la démo", "Ver la demo"],
     "have_account": ["Al een account?", "Already have an account?", "Schon ein Konto?", "Déjà un compte ?", "¿Ya tienes cuenta?"],
     "company_name": ["Bedrijfsnaam", "Company name", "Firmenname", "Nom de l'entreprise", "Nombre de la empresa"],
