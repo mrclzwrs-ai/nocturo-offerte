@@ -70,6 +70,17 @@ MUZIEK = [
     {"key": "inner-peace-2", "titel": "Inner Peace II", "sfeer": "spiritueel", "stijlen": []},
     {"key": "bansuri-meditation-1", "titel": "Bansuri Meditation", "sfeer": "spiritueel", "stijlen": []},
     {"key": "bansuri-meditation-2", "titel": "Bansuri Meditation II", "sfeer": "spiritueel", "stijlen": []},
+    # nieuwe reeks (Suno, dec 2026)
+    {"key": "golden-night", "titel": "Golden Night", "sfeer": "elegant", "stijlen": ["luxe"]},
+    {"key": "velvet-hour", "titel": "Velvet Hour", "sfeer": "elegant", "stijlen": ["luxe", "licht"]},
+    {"key": "blue-lounge", "titel": "Blue Lounge", "sfeer": "jazzy", "stijlen": ["luxe"]},
+    {"key": "morning-kitchen", "titel": "Morning Kitchen", "sfeer": "fris_vrolijk", "stijlen": ["licht", "foto"]},
+    {"key": "sunny-deck", "titel": "Sunny Deck", "sfeer": "zomers", "stijlen": ["licht", "foto"]},
+    {"key": "funk-street", "titel": "Funk Street", "sfeer": "funky", "stijlen": ["foto"]},
+    {"key": "night-drive", "titel": "Night Drive", "sfeer": "stoer_energiek", "stijlen": ["foto"]},
+    # druk: het kantoor kiest deze nooit zelf (te druk onder een stem); de klant mag ze wel aanklikken
+    {"key": "gold-brass", "titel": "Gold Brass", "sfeer": "druk", "stijlen": [], "druk": True},
+    {"key": "full-sprint", "titel": "Full Sprint", "sfeer": "druk", "stijlen": [], "druk": True},
 ]
 MUZIEK_KEYS = {m["key"] for m in MUZIEK}
 
@@ -78,7 +89,7 @@ def kies_muziek(gekozen: str, stijl: str) -> str:
     """Sleutel van het muziekje: de keuze van de klant, anders een passend muziekje bij de stijl."""
     if gekozen in MUZIEK_KEYS:
         return gekozen
-    passend = [m["key"] for m in MUZIEK if stijl in m["stijlen"]] or [m["key"] for m in MUZIEK]
+    passend = [m["key"] for m in MUZIEK if stijl in m["stijlen"]] or [m["key"] for m in MUZIEK if not m.get("druk")]
     return random.choice(passend)
 
 
