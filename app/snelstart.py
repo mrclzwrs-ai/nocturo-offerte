@@ -331,3 +331,45 @@ def opmaak(tekst: str) -> str:
         a = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", a)
         uit.append(f"<p>{a}</p>")
     return "".join(uit)
+
+
+# Wat het kantoor in elke les voor je doet (Marcel, 3 dec 2026: "maak gebruik van het kantoor").
+UI["hulp_intro"] = [
+    "Je hoeft dit niet allemaal zelf te doen. Ik leer je hoe verkopen werkt, en je kantoor doet het zware werk: het bekijkt je klanten, schrijft je teksten, maakt je filmpjes en helpt je met plaatsen. Jij houdt het overzicht en beslist.",
+    "You don't have to do all of this yourself. I'll teach you how selling works, and your office does the heavy lifting: it looks at your customers, writes your texts, makes your videos and helps you post them. You keep the overview and make the decisions.",
+    "Sie müssen das nicht alles selbst machen. Ich zeige Ihnen, wie Verkaufen funktioniert, und Ihr Büro erledigt die schwere Arbeit: Es schaut sich Ihre Kunden an, schreibt Ihre Texte, erstellt Ihre Videos und hilft beim Veröffentlichen. Sie behalten den Überblick und entscheiden.",
+    "Vous n'avez pas à tout faire vous-même. Je vous apprends comment fonctionne la vente, et votre bureau fait le gros du travail : il étudie vos clients, écrit vos textes, réalise vos vidéos et vous aide à les publier. Vous gardez la vue d'ensemble et vous décidez.",
+    "No tienes que hacerlo todo tú. Yo te enseño cómo funciona vender, y tu oficina hace el trabajo pesado: estudia a tus clientes, escribe tus textos, hace tus vídeos y te ayuda a publicarlos. Tú mantienes la visión general y decides.",
+]
+UI["hulp_kop"] = ["Dit doet je kantoor voor je", "What your office does for you", "Das erledigt Ihr Büro für Sie", "Ce que votre bureau fait pour vous", "Esto lo hace tu oficina por ti"]
+
+HULP = {
+"nl": ["Het kantoor bekijkt je website, zoekt uit wie je klanten zijn en welk probleem je voor ze oplost, en zet het voor je op een rij. Jij leest alleen of het klopt.",
+       "Het kantoor schrijft de opening en de gesproken tekst, kiest de muziek en maakt het filmpje. Jij kijkt alleen of het je klant raakt.",
+       "Het kantoor zet je omschrijving om in een pakkend verhaal en maakt er meteen een nieuw filmpje van. Jij vult alleen in wat je product doet.",
+       "Het kantoor schrijft voor elk kanaal een eigen tekst bij je filmpje. Jij zet er alleen die ene zin bij die het bezwaar wegneemt.",
+       "Het kantoor maakt de teksten voor Instagram, TikTok en YouTube klaar en zet je filmpje klaar om te delen. Jij plaatst het en kijkt wat het doet."],
+"en": ["The office looks at your website, works out who your customers are and which problem you solve for them, and lays it out for you. You just check whether it's right.",
+       "The office writes the opening and the voice-over, picks the music and makes the video. You just check whether it touches your customer.",
+       "The office turns your description into a catchy story and makes a new video with it right away. You just fill in what your product does.",
+       "The office writes its own text for every channel with your video. You just add that one sentence that removes the objection.",
+       "The office prepares the texts for Instagram, TikTok and YouTube and gets your video ready to share. You post it and watch what it does."],
+"de": ["Das Büro schaut sich Ihre Website an, findet heraus, wer Ihre Kunden sind und welches Problem Sie für sie lösen, und stellt es für Sie zusammen. Sie prüfen nur, ob es stimmt.",
+       "Das Büro schreibt den Anfang und den gesprochenen Text, wählt die Musik und erstellt das Video. Sie schauen nur, ob es Ihren Kunden anspricht.",
+       "Das Büro macht aus Ihrer Beschreibung eine packende Geschichte und erstellt daraus sofort ein neues Video. Sie tragen nur ein, was Ihr Produkt kann.",
+       "Das Büro schreibt für jeden Kanal einen eigenen Text zu Ihrem Video. Sie fügen nur den einen Satz hinzu, der den Einwand ausräumt.",
+       "Das Büro bereitet die Texte für Instagram, TikTok und YouTube vor und macht Ihr Video bereit zum Teilen. Sie veröffentlichen es und schauen, was es bewirkt."],
+"fr": ["Le bureau regarde votre site, trouve qui sont vos clients et quel problème vous résolvez pour eux, et vous le résume. Vous vérifiez seulement que c'est juste.",
+       "Le bureau écrit l'ouverture et le texte parlé, choisit la musique et réalise la vidéo. Vous regardez seulement si elle touche votre client.",
+       "Le bureau transforme votre description en une histoire accrocheuse et en fait tout de suite une nouvelle vidéo. Vous indiquez seulement ce que fait votre produit.",
+       "Le bureau écrit un texte propre à chaque réseau pour votre vidéo. Vous ajoutez seulement la phrase qui lève l'objection.",
+       "Le bureau prépare les textes pour Instagram, TikTok et YouTube et prépare votre vidéo au partage. Vous la publiez et regardez ce qu'elle donne."],
+"es": ["La oficina mira tu web, averigua quiénes son tus clientes y qué problema les resuelves, y te lo ordena. Tú solo compruebas que está bien.",
+       "La oficina escribe el comienzo y el texto hablado, elige la música y hace el vídeo. Tú solo miras si llega a tu cliente.",
+       "La oficina convierte tu descripción en una historia atractiva y hace enseguida un vídeo nuevo con ella. Tú solo pones lo que hace tu producto.",
+       "La oficina escribe un texto propio para cada canal con tu vídeo. Tú solo añades esa frase que quita la objeción.",
+       "La oficina prepara los textos para Instagram, TikTok y YouTube y deja tu vídeo listo para compartir. Tú lo publicas y miras qué resultado da."],
+}
+for _t in TALEN:
+    for _i, _l in enumerate(LESSEN[_t]):
+        _l["hulp"] = HULP[_t][_i]

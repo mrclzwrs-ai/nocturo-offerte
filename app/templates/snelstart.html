@@ -6,6 +6,7 @@
 {% if les is none and not slot %}
 <section class="paneel">
   <p style="font-size:17px">{{ S('sub') }}</p>
+  <p style="font-size:16.5px;background:#eefbf8;border-radius:8px;padding:12px 14px">🤖 {{ S('hulp_intro') }}</p>
   <ol style="padding-left:22px;line-height:1.9;font-size:16px">
     {% for l in lessen %}<li><a href="/snelstart/{{ loop.index }}">{{ l.titel }}</a></li>{% endfor %}
   </ol>
@@ -24,6 +25,7 @@
   <h2 style="margin-top:0">{{ les.titel }}</h2>
   {{ opmaak(les.tekst)|safe }}
   <div style="border-left:4px solid #37dac3;background:#eefbf8;padding:14px 16px;border-radius:8px;margin:18px 0">
+    <p style="margin:0 0 10px">🤖 <b>{{ S('hulp_kop') }}:</b> {{ les.hulp }}</p>
     <b>{{ S('doe') }}</b>
     {{ opmaak(les.opdracht)|safe }}
     <a class="knop" href="{{ les.link }}">{{ les.knop }}</a>
