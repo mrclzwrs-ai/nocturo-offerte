@@ -517,6 +517,20 @@ def heeft_app(db, c, key: str) -> bool:
     return bool(subs.get(key) and subs[key].status == "actief")
 
 
+def _video_proef(company_id: int) -> bool:
+    """Proeffilmpjes krijgen een watermerk; wie Video Ads heeft (betaald, vriend of beheerder) niet."""
+    try:
+        with SessionLocal() as db:
+            c = db.get(Company, company_id)
+            return bool(c) and not heeft_app(db, c, "video")
+    except Exception as ex:
+        print("watermerk-check mislukt:", ex)
+        return False
+
+
+VA.is_proef = _video_proef
+
+
 def maat_van(db, c):
     """De maat (Basis/Plus/Pro) van deze klant, of None. De beheerder en vrienden krijgen Pro."""
     return K.maat_van(subs_van(db, c), gratis=is_admin_of(c))

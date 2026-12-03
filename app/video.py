@@ -98,7 +98,9 @@ def kies_muziek(gekozen: str, stijl: str) -> str:
 # Aan met MONTAGE_AAN=1 plus RENDER_MONTAGE_API_KEY en MONTAGE_SECRET; uit = weer Creatomate.
 MONTAGE_FLOW = "shopreels-montage/renderReel"
 MONTAGE_MAX_WACHT = 20 * 60
-MUZIEK_VOLUME = 0.3   # muziek onder de stem (1 = vol)
+MUZIEK_VOLUME = 0.3
+# Wordt door main.py ingevuld: is dit bedrijf nog in de proef (Video Ads niet betaald)? Dan een watermerk.
+is_proef = lambda company_id: False   # muziek onder de stem (1 = vol)
 
 
 def montage_aan() -> bool:
@@ -602,6 +604,9 @@ def _render_montage(v, bronnen: list, base_url: str, shop_name: str, website: st
         # 0.1 (de standaard van de machine) was onder de stem bijna niet te horen (3 dec 2026)
         "musicVolume": MUZIEK_VOLUME,
     }
+    if is_proef(v.company_id):
+        # proefperiode: klein "Made with Nocturo" met de uil in beeld (Marcel, 3 dec 2026); betalende klanten niet
+        job["watermark"] = True
     r = requests.post("https://api.render.com/v1/flow-runs", timeout=60,
                       headers={"Authorization": f"Bearer {os.environ['RENDER_MONTAGE_API_KEY']}",
                                "Content-Type": "application/json"},
