@@ -43,9 +43,10 @@ STEMMEN = {"man": "pNInz6obpgDQGcFmaJgB",    # Adam: zware mannenstem
            "vrouw": "21m00Tcm4TlvDq8ikWAM"}
 CTA = {"nl": "Bestel nu bij ", "en": "Shop now at ", "de": "Jetzt bestellen bei ",
        "fr": "Commandez sur ", "es": "Pide ahora en "}
-SLOGANS = ["Op is op!", "Wacht niet te lang!", "Mis het niet!", "Snel zijn is de boodschap!"]
+SLOGANS = ["Op is op!", "Wacht niet te lang!", "Mis het niet!", "Snel zijn is de boodschap!", "Gun jezelf iets moois!",
+           "Haal hem nu in huis!", "Zo gepiept, zo besteld!"]
 # Voor diensten (reading, behandeling, cursus, reparatie...): niets dat 'op' kan raken
-DIENST_SLOGANS = ["Boek vandaag nog!", "Wacht niet te lang!", "Maak nu je afspraak!"]
+DIENST_SLOGANS = ["Boek vandaag nog!", "Wacht niet te lang!", "Maak nu je afspraak!", "Gun jezelf dit moment!"]
 CTA_MERK = {"nl": "Ontdek ", "en": "Discover ", "de": "Entdecke ", "fr": "Découvrez ", "es": "Descubre "}
 CTA_DIENST = {"nl": "Boek nu bij ", "en": "Book now at ", "de": "Jetzt buchen bei ",
               "fr": "Réservez chez ", "es": "Reserva ya en "}
@@ -155,12 +156,20 @@ def lengte_voor(description: str) -> tuple[int, int]:
     return 30, 75
 
 
-def schrijf_voiceover(title, description, lang, fotos=None, met_prijs=True, lengte=None, met_clip=False) -> tuple[str, str]:
+def schrijf_voiceover(title, description, lang, fotos=None, met_prijs=True, lengte=None, met_clip=False, met_site=False) -> tuple[str, str]:
     """Geeft (tekst, soort) met soort = product / dienst / merk.
     lengte = vaste lengte in seconden (bij een eigen filmpje: de stem praat dan de hele film mee)."""
     from .ai import _client, MODEL
     slogan = random.choice(SLOGANS)
     dienst_slogan = random.choice(DIENST_SLOGANS)
+    # afwisseling (Marcel, 3 dec 2026): elk filmpje anders, nooit steeds hetzelfde riedeltje
+    opening = random.choice([
+        "Open met een herkenbare vraag aan de kijker.",
+        "Open met een korte, verrassende stelling.",
+        "Open met een klein moment uit het dagelijks leven waarin dit product of deze dienst past.",
+        "Open met wat de kijker voelt of ziet als hij het product voor het eerst bekijkt.",
+    ])
+    website_slot = met_site and random.random() < 1 / 3
     if lengte:
         sec = int(lengte)
         woorden = int(sec * 2.3)
@@ -189,7 +198,8 @@ Regels:
 1. Noem GEEN prijs en GEEN getallen of bedragen. {"De prijs staat al in beeld; zeg bij een PRODUCT eventueel iets als 'en dat voor een scherpe prijs' in de taal van de tekst." if met_prijs else "Er is geen prijs: zeg dus ook niets over een scherpe prijs."} Bij MERK nooit iets over prijs.
 2. Gebruik alleen eigenschappen die in de productnaam of omschrijving staan. Verzin geen eigenschappen, beloftes over levering, garantie of kortingen.
 3. Geen emoji's, geen hashtags, geen aanhalingstekens en geen gedachtestreepjes.
-4. Eindig met een korte oproep: bestellen (product), boeken (dienst) of, bij MERK, volgen, kijken of langskomen (nooit bestellen), alsof het bedrijf zelf praat. Noem NOOIT de naam van de winkel of het webadres, maar zeg 'bij ons' in de taal van de tekst. Zeg nooit 'link in bio'.
+4. {"Eindig dit keer met een uitnodiging om onze website te bezoeken (zoals 'Kijk snel op onze website' of in het Engels 'Visit our website'), alsof het bedrijf zelf praat." if website_slot else "Eindig met een korte oproep: bestellen (product), boeken (dienst) of, bij MERK, volgen, kijken of langskomen (nooit bestellen), alsof het bedrijf zelf praat."} Noem NOOIT de naam van de winkel of het webadres, maar zeg 'bij ons' of 'onze website' in de taal van de tekst. Zeg nooit 'link in bio'.
+6. {opening} Varieer je woorden: begin niet met standaardzinnen als 'Ben je op zoek naar'.
 5. Sluit bij PRODUCT of DIENST af met de slotkreet die bij het soort hoort; bij MERK geen slotkreet maar een warme uitnodiging. Zeg bij een dienst nooit iets als 'op is op' of 'zolang de voorraad strekt'; is de tekst niet Nederlands, vertaal de kreet dan naar een natuurlijke kreet in die taal.
 Geef alleen de tekst terug."""
     from .methode import met_methode
@@ -699,7 +709,7 @@ def _start(video_id: int, base_url: str, shop_name: str, website: str):
             if getattr(v, "clip", ""):
                 lengte = clip_lengte_doel(float(v.clip_sec or CLIP_MAX), len(_tok))
             v.voiceover, dienst = schrijf_voiceover(v.title, v.description, lang, beelden, bool(v.price),
-                                                    lengte=lengte, met_clip=bool(getattr(v, "clip", "")))
+                                                    lengte=lengte, met_clip=bool(getattr(v, "clip", "")), met_site=bool(website))
             if not v.voiceover:
                 raise RuntimeError("Geen voice-overtekst")
             # foto's klaarmaken: rechtop, en bij Foto vol brede foto's bijsnijden rond het onderwerp (logo's heel)
