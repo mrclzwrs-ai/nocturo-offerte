@@ -692,6 +692,22 @@ def _start(video_id: int, base_url: str, shop_name: str, website: str):
             db.commit()
             lang = v.lang if v.lang in VOICE_IDS else "nl"
             from .models import Media as _M2
+            if not [t for t in (v.media_tokens or "").split(",") if t] and not getattr(v, "clip", ""):
+                # geen foto's geüpload: het kantoor haalt ze zelf van de website van de klant
+                from . import check as _WC
+                bron_site = (website or v.site or "").strip()
+                gevonden = _WC.fotos_voor_filmpje(bron_site, v.company_id, 4)
+                if not gevonden:
+                    raise RuntimeError("GEEN_WEBFOTOS")
+                nieuwe = []
+                for mime, data in gevonden:
+                    mw = _M2(company_id=v.company_id, mime=mime, data=data)
+                    db.add(mw)
+                    db.flush()
+                    nieuwe.append(mw.token)
+                v.media_tokens = ",".join(nieuwe)
+                db.commit()
+                print(f"Video {video_id}: {len(nieuwe)} foto's van {bron_site} gehaald")
             _tok = [t for t in v.media_tokens.split(",") if t]
             _med = {m.token: m for m in db.query(_M2).filter(_M2.token.in_(_tok)).all()}
             beelden = [(_med[t].mime, _med[t].data) for t in _tok if t in _med]

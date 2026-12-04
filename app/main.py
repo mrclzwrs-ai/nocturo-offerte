@@ -861,7 +861,8 @@ async def video_nieuw(request: Request, title: str = Form(...), price: str = For
         db.add(m)
         db.flush()
         tokens.append(m.token)
-    if not tokens and not clip_pad:
+    if not tokens and not clip_pad and not (site.strip() or c.website or "").strip():
+        # geen foto's en ook geen website om ze vandaan te halen
         db.rollback()
         flash(request, K.k("v_need_photo", lang), "fout")
         return go("/video")

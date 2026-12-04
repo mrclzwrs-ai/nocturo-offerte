@@ -90,11 +90,12 @@
     </script>
     <div class="veld"><label>{{ K('v_desc') }}</label><textarea name="description" rows="3" maxlength="2000">{{ vooraf.omschrijving if vooraf }}</textarea></div>
     <div class="rij2">
-      <div class="veld"><label>{{ K('v_photos') }}</label><input type="file" name="fotos" id="vfotos" accept="image/*" multiple required>
+      <div class="veld"><label>{{ K('v_photos') }}</label><input type="file" name="fotos" id="vfotos" accept="image/*" multiple>
+        <div class="hint">{{ K('v_photos_site') }}</div>
         <label style="margin-top:12px">{{ K('v_clip') }}</label><input type="file" name="clip" id="vclip" accept="video/*">
         <div class="hint">{{ K('v_clip_hint') }}</div>
         <script>(function(){var c=document.getElementById('vclip'),f=document.getElementById('vfotos');
-          c.addEventListener('change',function(){f.required=!c.files.length;});})();</script></div>
+          })();</script></div>
       <div class="veld"><label>{{ K('v_lang') }}</label>
         <select name="vlang">{% for l in langs %}<option value="{{ l }}" {{ 'selected' if l == ((vooraf.taal if vooraf and vooraf.taal) or lang) }}>{{ lang_names[l] }}</option>{% endfor %}</select></div>
     </div>
@@ -163,6 +164,7 @@
       <div class="mono hint">{{ DATE(v.created_at) }} · {{ v.lang|upper }}{% if v.echt %} · {{ K('v_echt') }}{% endif %}{% if v.stijl and v.created_at and v.created_at.strftime('%Y-%m-%d %H:%M') > '2026-11-25 16:41' %} · {{ K('st_' ~ v.stijl) }}{% endif %}</div>
       {% if v.status == 'completed' %}<button type="button" class="knop deel" data-url="/video/{{ v.id }}/download" data-naam="{{ (v.title or 'filmpje')|replace('"','') }}">{{ K('v_deel') }}</button> <a class="knop lijn" href="{{ v.url }}" target="_blank" rel="noopener">{{ K('v_watch') }}</a> <a class="knop oranjevol pl-knop" href="/video/{{ v.id }}/plaatsen">{{ K('pl_knop') }}</a>
       {% elif v.status == 'failed' and (v.error or '').startswith(('CLIP_FORMAAT', 'Eigen filmpje')) %}<span class="kt-noot" style="color:var(--rood)">{{ K('v_clip_formaat') }}</span>
+      {% elif v.status == 'failed' and (v.error or '').startswith('GEEN_WEBFOTOS') %}<span class="kt-noot" style="color:var(--rood)">{{ K('v_geen_webfotos') }}</span>
       {% elif v.status == 'failed' %}<span class="kt-noot" style="color:var(--rood)">{{ K('v_failed') }}</span>
         <form method="post" action="/video/{{ v.id }}/opnieuw"><button class="knop">{{ K('v_retry') }}</button></form>
       {% else %}<span class="kt-noot">{{ K('v_busy_echt') if v.echt else K('v_busy') }}</span>{% endif %}

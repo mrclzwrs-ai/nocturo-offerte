@@ -21,6 +21,24 @@ TAALNAAM = {"nl": "Nederlands", "en": "English", "de": "Deutsch", "fr": "França
 
 
 # ---------- website lezen ----------
+def _grootste_srcset(srcset: str) -> str:
+    """Uit 'a.jpg 400w, b.jpg 1200w' de grootste kiezen."""
+    beste, maat = "", -1.0
+    for deel in srcset.split(","):
+        stuk = deel.strip().split()
+        if not stuk:
+            continue
+        m = 0.0
+        if len(stuk) > 1:
+            try:
+                m = float(stuk[1].rstrip("wx"))
+            except ValueError:
+                m = 0.0
+        if m > maat:
+            beste, maat = stuk[0], m
+    return beste
+
+
 class _Lezer(HTMLParser):
     def __init__(self):
         super().__init__()
@@ -35,10 +53,18 @@ class _Lezer(HTMLParser):
             self._in_titel = True
         elif tag == "a" and a.get("href"):
             self.links.append(a["href"])
-        elif tag == "img":
-            src = a.get("src") or a.get("data-src") or ""
-            if src and not src.startswith("data:"):
-                self.fotos.append(src)
+        elif tag in ("img", "source"):
+            # lazy-loading en srcset: neem de grootste variant die we kunnen vinden
+            kandidaten = []
+            for k in ("data-srcset", "srcset", "data-lazy-srcset"):
+                if a.get(k):
+                    kandidaten.append(_grootste_srcset(a[k]))
+            for k in ("data-src", "data-lazy-src", "data-original", "src"):
+                if a.get(k):
+                    kandidaten.append(a[k])
+            src = next((x for x in kandidaten if x and not x.startswith("data:")), "")
+            if src:
+                self.fotos.append(src.strip())
         elif tag == "meta":
             naam = (a.get("name") or a.get("property") or "").lower()
             if naam in ("description", "og:description") and not self.beschrijving:
@@ -132,7 +158,10 @@ def lees_website(start: str) -> dict:
         fotos += [urljoin(ue, f) for f in lz.fotos]
     schoon = []
     for f in fotos:
-        if f.startswith("http") and f not in schoon and not re.search(r"(logo|icon|sprite|pixel|badge|payment)", f, re.I):
+        if f.startswith("//"):
+            f = "https:" + f
+        if (f.startswith("http") and f not in schoon and not re.search(r"(logo|icon|sprite|pixel|badge|payment|favicon|avatar|flag|placeholder|loader|spinner)", f, re.I)
+                and not re.search(r"\.(svg|gif)(\?|$)", f, re.I)):
             schoon.append(f)
     socials = {}
     for href in hoofd.links:
@@ -141,7 +170,7 @@ def lees_website(start: str) -> dict:
         for naam, dom in SOCIAAL.items():
             if any(h == d or h.endswith("." + d) for d in dom) and naam not in socials:
                 socials[naam] = u
-    return {"start": eind, "paginas": paginas, "fotos": schoon[:12], "socials": socials}
+    return {"start": eind, "paginas": paginas, "fotos": schoon[:24], "socials": socials}
 
 
 # ---------- Claude ----------
@@ -252,3 +281,91 @@ def herstel_na_herstart():
 
 def start_op_achtergrond(check_id: int, naam: str, lang: str):
     threading.Thread(target=_start, args=(check_id, naam, lang), daemon=True).start()
+
+
+# ---------- foto's van de website voor een filmpje ----------
+FOTO_MAX = 8 * 1024 * 1024
+FOTO_MIN_ZIJDE = 350
+
+
+def _foto_halen(url: str):
+    """Eén foto ophalen; (mime, data, breedte, hoogte) of None als hij niet bruikbaar is."""
+    try:
+        if not _veilig(url):
+            return None
+        r = requests.get(url, headers=HEADERS, timeout=12, stream=True, allow_redirects=True)
+        if r.status_code != 200 or not _veilig(r.url):
+            return None
+        data = r.raw.read(FOTO_MAX + 1, decode_content=True)
+        if not data or len(data) > FOTO_MAX:
+            return None
+        from io import BytesIO
+        from PIL import Image
+        im = Image.open(BytesIO(data))
+        b, h = im.size
+        if min(b, h) < FOTO_MIN_ZIJDE or max(b, h) / max(1, min(b, h)) > 3.2:
+            return None   # te klein (icoontje) of een smalle balk/banner
+        fmt = (im.format or "").upper()
+        if fmt not in ("JPEG", "PNG", "WEBP"):
+            return None
+        mime = {"JPEG": "image/jpeg", "PNG": "image/png", "WEBP": "image/webp"}[fmt]
+        if fmt == "PNG" and im.mode in ("RGBA", "LA", "P"):
+            # PNG met doorzichtige achtergrond is meestal een logo of grafisch dingetje
+            try:
+                alfa = im.convert("RGBA").getchannel("A")
+                if alfa.getextrema()[0] < 250:
+                    return None
+            except Exception:
+                pass
+        return mime, data, b, h
+    except Exception:
+        return None
+
+
+def _zelfde_site(a: str, b: str) -> bool:
+    ha = (urlparse(a if "//" in a else "https://" + a).hostname or "").lower().removeprefix("www.")
+    hb = (urlparse(b if "//" in b else "https://" + b).hostname or "").lower().removeprefix("www.")
+    return bool(ha) and ha == hb
+
+
+def fotos_voor_filmpje(website: str, company_id: int | None = None, aantal: int = 4) -> list:
+    """Haalt zelf foto's van de website voor een filmpje: eerst die de website-check al vond,
+    anders leest het de website opnieuw. Geeft een lijst (mime, data) terug, grootste eerst."""
+    if not website:
+        return []
+    urls = []
+    if company_id:
+        with SessionLocal() as db:
+            checks = (db.query(WebsiteCheck).filter(WebsiteCheck.company_id == company_id, WebsiteCheck.status == "done")
+                      .order_by(WebsiteCheck.created_at.desc()).limit(5).all())
+            for ch in checks:
+                if _zelfde_site(ch.url, website):
+                    try:
+                        urls = list(json.loads(ch.result_json or "{}").get("fotos") or [])
+                    except Exception:
+                        urls = []
+                    break
+    if not urls:
+        try:
+            urls = lees_website(website)["fotos"]
+        except Exception as ex:
+            print("Foto's van website lezen mislukt:", ex)
+            urls = []
+    gevonden, gezien = [], set()
+    for u in urls[:24]:
+        f = _foto_halen(u)
+        if not f:
+            continue
+        mime, data, b, h = f
+        sleutel = (len(data) // 2048, b, h)   # grof: dezelfde foto in een andere map overslaan
+        if sleutel in gezien:
+            continue
+        gezien.add(sleutel)
+        gevonden.append((b * h, mime, data))
+        if len(gevonden) >= aantal * 2:
+            break
+    # de eerste (og:image / bovenaan de site) houden we voorop, de rest op grootte
+    if not gevonden:
+        return []
+    eerste, rest = gevonden[0], sorted(gevonden[1:], key=lambda x: -x[0])
+    return [(m, d) for _, m, d in ([eerste] + rest)[:aantal]]
