@@ -116,27 +116,27 @@
       </div>
     </div>
     <div class="veld"><label>{{ K('v_music') }}</label>
-      <div class="muzieklijst">
-        <label class="muz"><input type="radio" name="muziek" value="" {{ 'checked' if not (keus and keus.muziek) }}><span><b>{{ K('v_music_auto') }}</b><small>{{ K('v_music_auto_uitleg') }}</small></span></label>
-        {% for m in muziek %}
-        <label class="muz"><input type="radio" name="muziek" value="{{ m.key }}" {{ 'checked' if keus and keus.muziek == m.key }}>
-          <span><b>{{ m.titel }}</b><small>{{ K('mz_' ~ m.sfeer) }}</small></span>
-          <button type="button" class="speel" data-src="/static/muziek/{{ m.key }}.mp3" aria-label="{{ K('v_music_play') }}">▶</button></label>
-        {% endfor %}
+      <div class="muzkeus">
+        <select name="muziek" id="muzselect" aria-label="{{ K('v_music_kies') }}">
+          <option value="" {{ 'selected' if not (keus and keus.muziek) }}>{{ K('v_music_auto') }}</option>
+          {% for m in muziek %}<option value="{{ m.key }}" {{ 'selected' if keus and keus.muziek == m.key }}>{{ m.titel }} · {{ K('mz_' ~ m.sfeer) }}</option>{% endfor %}
+        </select>
+        <button type="button" class="speel" id="muzspeel" aria-label="{{ K('v_music_play') }}">▶</button>
       </div>
+      <div class="hint">{{ K('v_music_auto_uitleg') }}</div>
       <script>
-      (function(){ /* ▶ laat een muziekje vooraf horen; nog een keer tikken = stoppen; een ander kiezen stopt het vorige */
-        var a=new Audio(), knop=null;
-        function stop(){ a.pause(); if(knop){ knop.textContent='▶'; knop=null; } }
-        document.querySelectorAll('.muzieklijst .speel').forEach(function(b){
-          b.addEventListener('click',function(e){ e.preventDefault(); e.stopPropagation();
-            if(knop===b){ stop(); return; }
-            stop(); a.src=b.dataset.src; a.currentTime=0;
-            a.play().then(function(){ knop=b; b.textContent='⏸'; }).catch(function(){ b.textContent='▶'; });
-          });
+      (function(){ /* ▶ laat het gekozen muziekje vooraf horen; nog een keer tikken = stoppen; een ander kiezen stopt het */
+        var a=new Audio(), sel=document.getElementById('muzselect'), b=document.getElementById('muzspeel'), aan=false;
+        function stop(){ a.pause(); aan=false; b.textContent='▶'; }
+        function zet(){ b.disabled=!sel.value; b.style.opacity=sel.value?1:.35; }
+        b.addEventListener('click',function(e){ e.preventDefault();
+          if(aan){ stop(); return; } if(!sel.value) return;
+          a.src='/static/muziek/'+sel.value+'.mp3'; a.currentTime=0;
+          a.play().then(function(){ aan=true; b.textContent='⏸'; }).catch(stop);
         });
-        a.addEventListener('ended',stop);
-        var f=document.querySelector('.muzieklijst'); f=f&&f.closest('form'); if(f) f.addEventListener('submit',stop);
+        sel.addEventListener('change',function(){ stop(); zet(); });
+        a.addEventListener('ended',stop); zet();
+        var f=sel.closest('form'); if(f) f.addEventListener('submit',stop);
       })();
       </script>
       <div class="hint">{{ K('mz_rechten') }}</div>

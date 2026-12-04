@@ -2,8 +2,8 @@
 {% from "_uil.html" import uil %}
 {% block content %}
 <div class="inlog">
-  <div class="logo">{{ uil("grooteuil") }}<b>NOCTURO</b><span>{{ T('app_name')|upper }}</span></div>
-  <p class="tag">{{ T('tagline') }}</p>
+  <div class="logo">{{ uil("grooteuil") }}<b>NOCTURO</b><span>{{ K('reg_sub')|upper }}</span></div>
+  <p class="tag">{{ K('reg_tag') }}</p>
   <div class="paneel">
     <h2>{{ T('start_trial') }}</h2>
     {% if error %}<div class="melding fout">{{ error }}</div>{% endif %}
@@ -14,7 +14,7 @@
       <div class="rij2">
         <div class="veld"><label>{{ T('country') }}</label>
           <select name="country">
-            {% for x in ['Nederland','België','Deutschland','France','España','United Kingdom','Other'] %}<option>{{ x }}</option>{% endfor %}
+            {% for x in ['Nederland','België','Deutschland','France','España','United Kingdom','Ireland','United States','Norge','Luxembourg','Other'] %}<option>{{ x }}</option>{% endfor %}
           </select></div>
         <div class="veld"><label>{{ T('language') }}</label>
           <select name="lang">{% for l in langs %}<option value="{{ l }}" {{ 'selected' if l == lang }}>{{ lang_names[l] }}</option>{% endfor %}</select></div>

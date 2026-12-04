@@ -319,3 +319,7 @@ input,textarea,select{background:#FCFBF8}
 .terugknop{display:inline-flex;align-items:center;gap:4px;background:none;border:1px solid var(--lijn);color:var(--tekst);border-radius:8px;padding:6px 12px;font:600 15px var(--mono,inherit);cursor:pointer;flex-shrink:0}
 .terugknop:active{transform:scale(.97)}
 @media (max-width:600px){.terugknop span{display:none}.terugknop{padding:6px 10px;font-size:18px}}
+
+.muzkeus{display:flex;gap:10px;align-items:center}
+.muzkeus select{flex:1;min-width:0}
+.muzkeus .speel{flex:none;width:44px;height:44px;border-radius:50%;border:1px solid var(--turq);background:none;color:var(--turq);font-size:16px;cursor:pointer}
