@@ -70,6 +70,55 @@
 </script>
 {% block scripts %}{% endblock %}
 <script>
+/* Voorleesknop: leest de tekst van de pagina voor met de stem die al in het apparaat zit (gratis, alle 5 talen) */
+(function(){
+  if(!('speechSynthesis' in window) || !window.SpeechSynthesisUtterance) return;
+  var hoofd=document.querySelector('main .wrap'); if(!hoofd) return;
+  var taal=(document.documentElement.lang||'nl').slice(0,2);
+  var TXT={nl:['Lees voor','Stop'],en:['Read aloud','Stop'],de:['Vorlesen','Stopp'],fr:['Lire à voix haute','Arrêter'],es:['Leer en voz alta','Parar']}[taal]||['Lees voor','Stop'];
+  var CODE={nl:'nl-NL',en:'en-GB',de:'de-DE',fr:'fr-FR',es:'es-ES'}[taal]||'nl-NL';
+  function tekst(){
+    var kopie=hoofd.cloneNode(true);
+    kopie.querySelectorAll('script,style,form button,select,input,video,audio,svg,.melding,[data-niet-voorlezen]').forEach(function(e){e.remove();});
+    /* teksten in tekstvakken (bijv. plaatsteksten) wel meenemen */
+    var echteVakken=hoofd.querySelectorAll('textarea'), kopieVakken=kopie.querySelectorAll('textarea');
+    kopieVakken.forEach(function(t,i){var p=document.createElement('p');p.textContent=(echteVakken[i]&&echteVakken[i].value)||'';t.replaceWith(p);});
+    kopie.querySelectorAll('p,li,h1,h2,h3,h4,div,label,br,td,th').forEach(function(e){e.insertAdjacentText('afterend','. ');});
+    return (kopie.textContent||'').replace(/\s+/g,' ').replace(/(\.\s*){2,}/g,'. ').replace(/^[.\s]+/,'').trim();
+  }
+  if(tekst().length<200) return;   /* pagina's met bijna geen tekst krijgen geen knop */
+  function stem(){
+    var alle=speechSynthesis.getVoices()||[];
+    return alle.find(function(v){return v.lang===CODE;})||alle.find(function(v){return (v.lang||'').slice(0,2)===taal;})||null;
+  }
+  var k=document.createElement('button'); k.type='button'; k.className='knop';
+  k.style.cssText='position:fixed;right:16px;bottom:16px;z-index:50;border-radius:28px;padding:12px 18px;box-shadow:0 6px 20px rgba(0,0,0,.25)';
+  var bezig=false;
+  function label(){k.textContent=(bezig?'⏹ '+TXT[1]:'🔊 '+TXT[0]);}
+  function stop(){bezig=false;try{speechSynthesis.cancel();}catch(e){} label();}
+  function lees(){
+    var t=tekst(); if(!t) return;
+    /* in stukjes van een paar zinnen: lange stukken breken af op iPad/iPhone */
+    var zinnen=t.match(/[^.!?]+[.!?]*/g)||[t], stukken=[], s='';
+    zinnen.forEach(function(z){ if((s+z).length>220 && s){stukken.push(s);s='';} s+=z+' '; });
+    if(s.trim()) stukken.push(s);
+    speechSynthesis.cancel(); bezig=true; label();
+    var v=stem(), i=0;
+    (function volgende(){
+      if(!bezig) return;
+      if(i>=stukken.length){stop();return;}
+      var u=new SpeechSynthesisUtterance(stukken[i++].trim()); u.lang=CODE; if(v) u.voice=v; u.rate=1;
+      u.onend=volgende; u.onerror=function(){ if(bezig) volgende(); };
+      speechSynthesis.speak(u);
+    })();
+  }
+  k.addEventListener('click',function(){ if(bezig) stop(); else lees(); });
+  if(speechSynthesis.onvoiceschanged!==undefined) speechSynthesis.onvoiceschanged=function(){};
+  window.addEventListener('pagehide',stop);
+  label(); document.body.appendChild(k);
+})();
+</script>
+<script>
 /* Vergaderkamer: robotpiepjes (Web Audio, geen bestanden) + verversen zonder herladen zolang het team bezig is */
 (function(){
   var v=document.getElementById('zaalvid'); if(!v) return;
