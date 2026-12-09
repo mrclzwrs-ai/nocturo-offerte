@@ -78,7 +78,7 @@ def lijst_bijwerken():
             with open(LIJST_PAD, "w", encoding="utf-8") as f:
                 f.write(r.text)
     except Exception as ex:
-        print("Winkellijst ophalen mislukt:", ex)
+        print("Winkellijst ophalen mislukt:", ex, flush=True)
 
 
 # ---------- de mail ----------
@@ -191,7 +191,12 @@ def eigen_profiel_klaarzetten():
             p.smtp_port = sm[3]
         p.aan = True
         db.commit()
-        print(f"S&A eigen profiel klaar (bedrijf {c.id}, proef={eigen_proef()}, servermail={'ja' if sm else 'nee'})")
+        print(f"S&A eigen profiel klaar (bedrijf {c.id}, proef={eigen_proef()}, servermail={'ja' if sm else 'nee'})", flush=True)
+
+
+def _log(*args):
+    """Meteen naar het logboek (zonder flush blijft het in de server hangen)."""
+    print(*args, flush=True)
 
 
 # ---------- één ronde ----------
@@ -203,7 +208,7 @@ def bezig(company_id) -> bool:
     return company_id in _BEZIG
 
 
-def ronde(company_id, zoek=None, ai=None, verstuur=None, log=print):
+def ronde(company_id, zoek=None, ai=None, verstuur=None, log=_log):
     """Eén ronde voor één klant. zoek/ai/verstuur kunnen voor tests vervangen worden."""
     with _SLOT:
         if company_id in _BEZIG:

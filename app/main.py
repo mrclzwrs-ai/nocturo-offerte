@@ -63,7 +63,7 @@ def _startup():
         if os.environ.get("SA_PROEF_NU", "").strip() == "1":
             _eigen_ronde_straks()
     except Exception as ex:
-        print("Search & Analyze eigen profiel mislukt:", ex)
+        print("Search & Analyze eigen profiel mislukt:", ex, flush=True)
 
 
 def _eigen_ronde_straks():
@@ -76,9 +76,9 @@ def _eigen_ronde_straks():
         with SessionLocal() as db:
             c = db.query(Company).filter(Company.email == ADMIN_EMAIL).first()
         if c:
-            print("S&A proefronde voor de beheerder gestart")
+            print("S&A proefronde voor de beheerder gestart", flush=True)
             SA.ronde(c.id)
-            print("S&A proefronde voor de beheerder klaar")
+            print("S&A proefronde voor de beheerder klaar", flush=True)
     _th.Thread(target=_doe, daemon=True).start()
 
 
