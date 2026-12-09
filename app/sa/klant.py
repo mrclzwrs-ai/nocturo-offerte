@@ -15,7 +15,7 @@ from datetime import datetime
 import requests
 from cryptography.fernet import Fernet
 
-from ..models import SALead, SAProfiel, SessionLocal
+from ..models import Company, SALead, SAProfiel, SessionLocal
 from . import detective as det
 from . import outreach_core as oc
 
@@ -26,18 +26,26 @@ LANDEN = ["NL", "BE", "DE", "UK", "US", "ES"]
 
 TAALNAAM = {"NL": "Nederlands", "EN": "Engels", "DE": "Duits", "ES": "Spaans"}
 
-SYSTEEM = """Je schrijft namens een ondernemer een eerste, persoonlijke mail aan een webwinkel.
-Wat de ondernemer aanbiedt staat hieronder bij AANBOD. De methode is "Verkopen blijft mensenwerk":
-- Schrijf als een mens tegen een mens: kort, warm, eerlijk, geen reclametaal, geen overdreven complimenten.
-- Laat zien dat je echt naar DEZE winkel hebt gekeken: noem één of twee concrete dingen van hun site.
+SYSTEEM = """Je schrijft namens een ondernemer een eerste, korte mail aan een webwinkel die hem nog niet kent.
+Wat de ondernemer aanbiedt staat hieronder bij AANBOD. De methode is "Verkopen blijft mensenwerk".
+Wat we geleerd hebben: lange mails die de winkel zijn eigen producten navertellen, met uitleg en een gratis proef,
+kregen na 158 verstuurde mails maar één (afwijzend) antwoord. Deze mail moet dus anders:
+- KORT: hooguit 70 woorden in de mail zelf, in 3 korte alinea's. Iemand moet hem in 15 seconden gelezen hebben.
+- Zin 1: één echte, concrete observatie over DEZE winkel (één product, hun stijl of hun verhaal), gewoon gezegd zoals
+  een mens dat zegt. Niet de catalogus navertellen, geen lijstje, geen "I came across", geen overdreven complimenten.
   Verzin nooit iets wat niet in de tekst staat.
-- Maak één duidelijke koppeling tussen hun winkel en het aanbod.
-- Geen kritiek op hun website. Geen druk, geen nep-urgentie, geen beloftes over omzet.
-- Eindig met een lichte, open vraag of uitnodiging.
+- Zin 2-3: één herkenbaar probleem in hun wereld (bijv.: mooie producten, maar mensen scrollen voorbij foto's, en zelf
+  filmpjes maken kost tijd), en in één zin wat het aanbod daaraan doet. Geen opsomming van functies.
+- Bied NIETS gratis aan: geen gratis proef, geen gratis voorbeeld, geen korting. Noem geen prijzen.
+- Geen kritiek op hun website, geen druk, geen nep-urgentie, geen beloftes over omzet.
+- Eindig met één simpele vraag die ze met één woord kunnen beantwoorden (bijv. "Is video iets waar jullie dit jaar
+  mee aan de slag willen?").
+- Onderwerp: 2 tot 5 woorden, persoonlijk en rustig, alsof een mens het typt (bijv. "jullie Legacy Flap Set"),
+  geen reclametaal, geen uitroeptekens.
 Regels:
-- Geen namen van medewerkers of eigenaren en geen privégegevens. Spreek de winkel aan.
-- Maximaal ongeveer 120 woorden in de mail zelf. Schrijf in de gevraagde taal; het rapport altijd in het Nederlands.
-- Zet de link precies zoals gegeven in de mail. Eindig met een groet en de naam van de afzender.
+- Geen namen van medewerkers of eigenaren en geen privégegevens. Begin gewoon met "Hi," / "Hoi," / "Hallo," (in de taal van de mail).
+- Schrijf in de gevraagde taal; het rapport altijd in het Nederlands.
+- Zet de link precies zoals gegeven één keer onder de vraag. Eindig met een groet en de naam van de afzender.
 Antwoord ALLEEN met geldige JSON:
 {"rapport": "3 tot 5 korte zinnen in het Nederlands", "onderwerp": "korte, persoonlijke onderwerpregel", "mail": "de volledige mailtekst"}"""
 
@@ -106,7 +114,7 @@ def schrijf_mail(lead, profiel, ai=None):
 def _vraag(prompt):
     from ..ai import MODEL, _client
     from ..methode import met_methode
-    systeem = met_methode(SYSTEEM, "stap 3 binnenkomen (een warme, menselijke eerste zin over hun winkel), stap 4 wakker maken (één herkenbare situatie of vraag) en stap 8 afsluiten: eindig waar het kan met een lichte keuze tussen twee ja's (bijvoorbeeld 'zal ik een voorbeeld sturen, of bel ik even?'). Geen druk. De JSON-regels hierboven blijven voorgaan.")
+    systeem = met_methode(SYSTEEM, "stap 3 binnenkomen (een warme, menselijke eerste zin over hun winkel), stap 4 wakker maken (één herkenbare situatie) en stap 8 afsluiten met één makkelijke vraag. Geen druk. Bied niets gratis aan. De regels hierboven (kort, JSON) gaan altijd voor de methode.")
     msg = _client().messages.create(model=MODEL, max_tokens=2000, system=systeem,
                                     messages=[{"role": "user", "content": prompt}])
     return "".join(b.text for b in msg.content if getattr(b, "type", "") == "text")
@@ -117,6 +125,73 @@ def testmail(profiel) -> tuple[bool, str]:
                             profiel.smtp_user, "Nocturo Search & Analyze: testmail",
                             "Dit is een testmail. Je mailinstellingen werken.", profiel.smtp_server,
                             profiel.smtp_port, afmeldbaar=False)
+
+
+# ---------- Marcels eigen account (de beheerder) ----------
+# Zijn brieven gaan vanaf de servermail (info@shopreelsapp.com, app-wachtwoord in SMTP_PASSWORD),
+# dus hij hoeft in het kantoor geen wachtwoord in te typen.
+EIGEN_AANBOD = (
+    "Ik ben Marcel Zweers en ik heb ShopReels gemaakt: een app voor Shopify-winkels die van je producten "
+    "automatisch korte filmpjes maakt, met stem en muziek, en ze op Instagram, TikTok en YouTube zet. "
+    "Zo staan je producten in beweging op social media zonder dat je zelf filmpjes hoeft te maken."
+)
+
+
+def admin_email() -> str:
+    return os.environ.get("ADMIN_EMAIL", "").strip().lower()
+
+
+def server_mail():
+    """(gebruiker, wachtwoord, server, poort) van de servermail, of None."""
+    u, pw = os.environ.get("SMTP_USER", "").strip(), os.environ.get("SMTP_PASSWORD", "").strip()
+    if not (u and pw):
+        return None
+    host = os.environ.get("SMTP_HOST", "smtp.gmail.com").strip() or "smtp.gmail.com"
+    try:
+        port = int(os.environ.get("SMTP_PORT", "587"))
+    except ValueError:
+        port = 587
+    return u, pw, host, port
+
+
+def is_eigen(company_id) -> bool:
+    with SessionLocal() as db:
+        c = db.get(Company, company_id)
+        return bool(c and admin_email() and (c.email or "").lower() == admin_email())
+
+
+def eigen_proef() -> bool:
+    """Proefstand voor Marcels eigen brieven: alles gaat naar hemzelf, niets naar winkels.
+    Staat aan tot SA_EIGEN_ECHT=1 op de server is gezet (pas na Marcels akkoord)."""
+    return os.environ.get("SA_EIGEN_ECHT", "").strip() != "1"
+
+
+def eigen_profiel_klaarzetten():
+    """Zet het Search & Analyze-profiel van de beheerder klaar als dat nog leeg is (raakt niets aan wat er al staat)."""
+    if not admin_email():
+        return
+    with SessionLocal() as db:
+        c = db.query(Company).filter(Company.email == admin_email()).first()
+        if not c:
+            return
+        p = db.query(SAProfiel).filter(SAProfiel.company_id == c.id).first()
+        if not p:
+            p = SAProfiel(company_id=c.id)
+            db.add(p)
+        sm = server_mail()
+        if not (p.aanbod or "").strip():
+            p.aanbod = EIGEN_AANBOD
+            p.link = "https://shopreelsapp.com"
+            p.afzender = "Marcel Zweers – ShopReels"
+            p.landen = "US,UK,NL,BE"
+            p.per_dag = 10
+        if sm and not p.smtp_pass:
+            p.smtp_user = sm[0]
+            p.smtp_server = sm[2]
+            p.smtp_port = sm[3]
+        p.aan = True
+        db.commit()
+        print(f"S&A eigen profiel klaar (bedrijf {c.id}, proef={eigen_proef()}, servermail={'ja' if sm else 'nee'})")
 
 
 # ---------- één ronde ----------
@@ -139,16 +214,32 @@ def ronde(company_id, zoek=None, ai=None, verstuur=None, log=print):
     try:
         with SessionLocal() as db:
             p = db.query(SAProfiel).filter(SAProfiel.company_id == company_id).first()
-            if not p or not p.smtp_user or not p.smtp_pass or not p.aanbod:
+            eigen = is_eigen(company_id)
+            sm = server_mail() if (eigen and p and not p.smtp_pass) else None
+            if not p or not p.smtp_user or not (p.smtp_pass or sm) or not p.aanbod:
                 return
+            proef = eigen and eigen_proef()
             p.laatste_ronde = datetime.utcnow()
             p.melding = ""
             db.commit()
-            bekend = db.query(SALead).filter(SALead.company_id == company_id).all()
+            bekend = db.query(SALead).filter(SALead.company_id == company_id, SALead.status != "proef").all()
             bekende_domeinen = {x.domein for x in bekend}
             bekende_adressen = {x.email for x in bekend}
+            wachtwoord = sm[1] if sm else ontsleutel(p.smtp_pass)
+            if eigen:
+                # Ook wie de oude outreach-app al gemaild heeft (staat in de mailbox): nooit twee keer dezelfde winkel.
+                adressen, domeinen, fout_mb = oc.bekende_contacten(p.smtp_user, wachtwoord)
+                if fout_mb and not proef:
+                    p.melding = "Mailbox niet te controleren, daarom vandaag niets verstuurd: " + str(fout_mb)[:200]
+                    db.commit()
+                    log("S&A eigen ronde gestopt:", p.melding)
+                    return
+                bekende_adressen |= set(adressen or [])
+                bekende_domeinen |= set(domeinen or [])
             landen = [x for x in (p.landen or "").split(",") if x in LANDEN] or ["NL", "BE"]
             aantal = max(1, min(MAX_PER_DAG, p.per_dag or MAX_PER_DAG))
+            if proef:
+                aantal = min(aantal, int(os.environ.get("SA_PROEF_AANTAL", "3") or 3))
             if zoek is None:
                 lijst_bijwerken()
                 leads, _, _, fout = oc.zoek_leads_shopifylijst(
@@ -160,19 +251,29 @@ def ronde(company_id, zoek=None, ai=None, verstuur=None, log=print):
                 p.melding = fout
                 db.commit()
                 return
-            wachtwoord = ontsleutel(p.smtp_pass)
             verstuur = verstuur or oc.verstuur_mail
+            server, poort = (sm[2], sm[3]) if sm else (p.smtp_server, p.smtp_port)
             for lead in leads[:aantal]:
                 mail = schrijf_mail(lead, p, ai=ai)
                 if not mail:
                     continue
                 onderwerp, tekst, rapport = mail
-                ok, melding = verstuur(p.smtp_user, wachtwoord, p.afzender or p.smtp_user, lead["email"],
-                                       onderwerp, tekst, p.smtp_server, p.smtp_port)
+                if proef:
+                    # Proef: de brief gaat naar Marcel zelf, met bovenaan voor welke winkel hij bedoeld is.
+                    kop = (f"PROEF – deze brief is NIET naar de winkel gestuurd.\nWinkel: {lead.get('winkelnaam') or lead.get('domein')}"
+                           f" – {lead.get('website', '')} – zou gaan naar: {lead['email']}\n\nWat de Speurder zag:\n{rapport}\n\n"
+                           + "=" * 40 + "\n\n")
+                    ok, melding = verstuur(p.smtp_user, wachtwoord, "Nocturo · Search & Analyze (proef)", admin_email(),
+                                           f"[Proef] {onderwerp}", kop + tekst, server, poort, afmeldbaar=False)
+                else:
+                    ok, melding = verstuur(p.smtp_user, wachtwoord, p.afzender or p.smtp_user, lead["email"],
+                                           onderwerp, tekst, server, poort)
+                status = ("proef" if proef else "verstuurd") if ok else "mislukt"
+                log(f"S&A bedrijf {company_id}: {status} – {lead.get('domein', '')} – {onderwerp}")
                 db.add(SALead(company_id=company_id, domein=lead.get("domein", ""), email=lead["email"],
                               winkelnaam=lead.get("winkelnaam", ""), website=lead.get("website", ""),
                               land=lead.get("markt", ""), onderwerp=onderwerp, tekst=tekst, rapport=rapport,
-                              status="verstuurd" if ok else "mislukt", fout="" if ok else str(melding)[:300]))
+                              status=status, fout="" if ok else str(melding)[:300]))
                 db.commit()
                 if not ok and "auth" in str(melding).lower():
                     p.melding = "Inloggen bij je mail lukte niet. Kijk je e-mailadres en app-wachtwoord na."

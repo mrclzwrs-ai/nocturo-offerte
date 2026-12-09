@@ -25,6 +25,9 @@ LESSEN = [
     "Een dier met een echte rol in het verhaal houdt kijkers vast (kattenfilmpje 'En de enige die langskomt...', "
     "lege kaarsenwinkel waar alleen een kat langskomt: 5.000 weergaven op TikTok, nov 2026). Het dier moet het verhaal "
     "vertellen, niet alleen schattig in beeld zitten. Nog uitzoeken: werken alle dieren, of vooral katten?",
+    "Koude mails aan webwinkels (nov-dec 2026): 158 lange mails die de winkel zijn eigen producten navertelden, met uitleg "
+    "en een gratis proef, kregen één (afwijzend) antwoord. Sinds 9 dec: kort (hooguit 70 woorden), één echte observatie, "
+    "één probleem, niets gratis, één vraag. Nog uitzoeken: werkt dat beter?",
 ]
 
 

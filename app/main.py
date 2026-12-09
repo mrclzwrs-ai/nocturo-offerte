@@ -58,6 +58,28 @@ def _startup():
     except Exception as ex:
         print("Klanten herstarten mislukt:", ex)
     LB.start_dagelijks()
+    try:
+        SA.eigen_profiel_klaarzetten()
+        if os.environ.get("SA_PROEF_NU", "").strip() == "1":
+            _eigen_ronde_straks()
+    except Exception as ex:
+        print("Search & Analyze eigen profiel mislukt:", ex)
+
+
+def _eigen_ronde_straks():
+    """Eenmalige ronde voor de beheerder kort na het opstarten (om een proef te draaien)."""
+    import threading as _th
+    import time as _time
+
+    def _doe():
+        _time.sleep(45)
+        with SessionLocal() as db:
+            c = db.query(Company).filter(Company.email == ADMIN_EMAIL).first()
+        if c:
+            print("S&A proefronde voor de beheerder gestart")
+            SA.ronde(c.id)
+            print("S&A proefronde voor de beheerder klaar")
+    _th.Thread(target=_doe, daemon=True).start()
 
 
 # Vaste gratis vriendenaccounts die Marcel via Claude laat aanmaken.
@@ -1089,7 +1111,7 @@ def search_page(request: Request, db=Depends(get_db)):
     leads = db.query(SALead).filter(SALead.company_id == c.id).order_by(SALead.created_at.desc()).limit(100).all()
     totaal = db.query(SALead).filter(SALead.company_id == c.id, SALead.status == "verstuurd").count()
     return render(request, "search.html", c, lang, p=p, leads=leads, totaal=totaal, alle_landen=SA.LANDEN,
-                  gekozen=set((p.landen or "").split(",")), bezig=SA.bezig(c.id), heeft_ww=bool(p.smtp_pass))
+                  gekozen=set((p.landen or "").split(",")), bezig=SA.bezig(c.id), heeft_ww=bool(p.smtp_pass) or (is_admin_of(c) and bool(SA.server_mail())))
 
 
 @app.post("/search/instellingen")
@@ -1144,7 +1166,7 @@ def search_run(request: Request, db=Depends(get_db)):
     if not heeft_app(db, c, "search"):
         return go("/kantoor")
     p = sa_profiel(db, c)
-    if not (p.aanbod and p.smtp_user and p.smtp_pass):
+    if not (p.aanbod and p.smtp_user and (p.smtp_pass or (is_admin_of(c) and SA.server_mail()))):
         flash(request, K.k("s_incomplete", lang), "fout")
         return go("/search")
     SA.ronde_op_achtergrond(c.id)
