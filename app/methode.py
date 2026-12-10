@@ -27,7 +27,7 @@ LESSEN = [
     "vertellen, niet alleen schattig in beeld zitten. Nog uitzoeken: werken alle dieren, of vooral katten?",
     "Koude mails aan webwinkels (nov-dec 2026): 158 lange mails die de winkel zijn eigen producten navertelden, met uitleg "
     "en een gratis proef, kregen één (afwijzend) antwoord. Sinds 9 dec: kort (hooguit 70 woorden), één echte observatie, "
-    "één probleem, niets gratis, één vraag. Nog uitzoeken: werkt dat beter?",
+    "één probleem, één vraag, en alleen de vaste gratis eerste week noemen (verder niets weggeven; 10 dec). Nog uitzoeken: werkt dat beter?",
 ]
 
 

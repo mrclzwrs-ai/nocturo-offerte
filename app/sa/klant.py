@@ -36,7 +36,9 @@ kregen na 158 verstuurde mails maar één (afwijzend) antwoord. Deze mail moet d
   Verzin nooit iets wat niet in de tekst staat.
 - Zin 2-3: één herkenbaar probleem in hun wereld (bijv.: mooie producten, maar mensen scrollen voorbij foto's, en zelf
   filmpjes maken kost tijd), en in één zin wat het aanbod daaraan doet. Geen opsomming van functies.
-- Bied NIETS gratis aan: geen gratis proef, geen gratis voorbeeld, geen korting. Noem geen prijzen.
+- Staat er in het AANBOD een gratis proefperiode (bijv. "de eerste week gratis"), noem die dan in één korte zin
+  direct na de vraag (bijv. "You can try it free for the first 7 days."). Dat is ons vaste verkoopsysteem.
+  Bied verder NIETS extra gratis aan: geen gratis voorbeeld, geen gratis filmpje, geen korting. Noem geen prijzen.
 - Geen kritiek op hun website, geen druk, geen nep-urgentie, geen beloftes over omzet.
 - Eindig met één simpele vraag die ze met één woord kunnen beantwoorden (bijv. "Is video iets waar jullie dit jaar
   mee aan de slag willen?").
@@ -114,7 +116,7 @@ def schrijf_mail(lead, profiel, ai=None):
 def _vraag(prompt):
     from ..ai import MODEL, _client
     from ..methode import met_methode
-    systeem = met_methode(SYSTEEM, "stap 3 binnenkomen (een warme, menselijke eerste zin over hun winkel), stap 4 wakker maken (één herkenbare situatie) en stap 8 afsluiten met één makkelijke vraag. Geen druk. Bied niets gratis aan. De regels hierboven (kort, JSON) gaan altijd voor de methode.")
+    systeem = met_methode(SYSTEEM, "stap 3 binnenkomen (een warme, menselijke eerste zin over hun winkel), stap 4 wakker maken (één herkenbare situatie) en stap 8 afsluiten met één makkelijke vraag. Geen druk. Alleen de gratis proefperiode uit het AANBOD noemen, verder niets gratis. De regels hierboven (kort, JSON) gaan altijd voor de methode.")
     msg = _client().messages.create(model=MODEL, max_tokens=2000, system=systeem,
                                     messages=[{"role": "user", "content": prompt}])
     return "".join(b.text for b in msg.content if getattr(b, "type", "") == "text")
@@ -133,7 +135,8 @@ def testmail(profiel) -> tuple[bool, str]:
 EIGEN_AANBOD = (
     "Ik ben Marcel Zweers en ik heb ShopReels gemaakt: een app voor Shopify-winkels die van je producten "
     "automatisch korte filmpjes maakt, met stem en muziek, en ze op Instagram, TikTok en YouTube zet. "
-    "Zo staan je producten in beweging op social media zonder dat je zelf filmpjes hoeft te maken."
+    "Zo staan je producten in beweging op social media zonder dat je zelf filmpjes hoeft te maken. "
+    "De eerste 7 dagen zijn gratis, daarna een vast bedrag per maand."
 )
 
 
@@ -179,6 +182,9 @@ def eigen_profiel_klaarzetten():
             p = SAProfiel(company_id=c.id)
             db.add(p)
         sm = server_mail()
+        oud = EIGEN_AANBOD.split(" De eerste 7 dagen")[0]
+        if (p.aanbod or "").strip() == oud:
+            p.aanbod = EIGEN_AANBOD  # oude standaardtekst (zonder proefweek) bijwerken; eigen tekst blijft staan
         if not (p.aanbod or "").strip():
             p.aanbod = EIGEN_AANBOD
             p.link = "https://shopreelsapp.com"
