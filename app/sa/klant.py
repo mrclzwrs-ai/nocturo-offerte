@@ -136,7 +136,7 @@ EIGEN_AANBOD = (
     "Ik ben Marcel Zweers en ik heb ShopReels gemaakt: een app voor Shopify-winkels die van je producten "
     "automatisch korte filmpjes maakt, met stem en muziek, en ze op Instagram, TikTok en YouTube zet. "
     "Zo staan je producten in beweging op social media zonder dat je zelf filmpjes hoeft te maken. "
-    "De eerste 7 dagen zijn gratis, daarna een vast bedrag per maand."
+    "De eerste 7 dagen zijn gratis, daarna kies je zelf een abonnement."
 )
 
 
