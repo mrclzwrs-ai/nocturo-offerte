@@ -1,3 +1,4 @@
+import os
 """De vergaderkamer: korte filmpjes van de robots voor het wachtscherm (eenmalig gemaakt met Kling)."""
 import json
 
@@ -60,3 +61,21 @@ def bijwerken(db, company_id: int):
 def clips(db) -> list:
     return [c.token for c in db.query(ZaalClip).filter(ZaalClip.status == "klaar", ZaalClip.actief == True)
             .order_by(ZaalClip.id).all() if c.token]
+
+
+_ZAALDIR = os.path.join(os.path.dirname(__file__), "static", "zaal")
+
+
+def bestanden() -> list:
+    """De lichte versies (1280 breed) in static/zaal: /static/zaal/zaal0.mp4 ... in vaste volgorde."""
+    try:
+        namen = [f for f in os.listdir(_ZAALDIR) if f.startswith("zaal") and f.endswith(".mp4")]
+    except OSError:
+        return []
+    namen.sort(key=lambda f: int("".join(ch for ch in f if ch.isdigit()) or 0))
+    return ["/static/zaal/" + f for f in namen]
+
+
+def speel(db) -> list:
+    """Wat de wachtschermen afspelen: de lichte bestanden als ze er zijn, anders de oude uit de database."""
+    return bestanden() or clips(db)

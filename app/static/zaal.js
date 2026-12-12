@@ -11,7 +11,7 @@ function NocturoZaal(box, clips) {
   }
   var i = 0;
   try { i = (parseInt(sessionStorage.getItem('zaal_i') || '0', 10) || 0) % clips.length; } catch (e) {}
-  function url(n) { return '/media/' + clips[n % clips.length]; }
+  function url(n) { var c = clips[n % clips.length]; return c.charAt(0) === '/' ? c : '/media/' + c; }
   var nu = maak();
   if (clips.length === 1) { nu.loop = true; nu.src = url(0); nu.play().catch(function () {}); return; }
   var klaar = maak();

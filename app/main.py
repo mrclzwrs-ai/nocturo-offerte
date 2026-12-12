@@ -777,7 +777,7 @@ def _zaal_info(db, videos, lang):
     if v.render_id:
         zeg.append(("video", K.k("zl_monteer", lang)))
         zeg.append(("pling", K.k("zl_bijna", lang)))
-    return {"clips": ZA.clips(db), "zeg": zeg}
+    return {"clips": ZA.speel(db), "zeg": zeg}
 
 
 @app.get("/snelstart", response_class=HTMLResponse)
@@ -1800,13 +1800,17 @@ def klant_page(kid: int, request: Request, db=Depends(get_db)):
                  for f in plan.get("filmpjes", [])]
     from . import zaal as ZA
     return render(request, "klant.html", c, lang, k=k, plan=plan, filmlinks=filmlinks,
-                  clips=ZA.clips(db) if k.status in ("pending", "processing") else [])
+                  clips=ZA.speel(db) if k.status in ("pending", "processing") else [])
 
 
 @app.get("/zaal-film/{n}")
 def zaal_film(n: int, request: Request, db=Depends(get_db)):
     """Openbaar: robotfilmpje nummer n uit de vergaderkamer (voor de website)."""
     from . import zaal as ZA
+    licht = ZA.bestanden()
+    if licht:
+        return RedirectResponse(licht[n % len(licht)], status_code=302,
+                                headers={"Access-Control-Allow-Origin": "*"})
     lijst = ZA.clips(db)
     if not lijst:
         raise HTTPException(404)
@@ -1818,4 +1822,4 @@ def zaal_film(n: int, request: Request, db=Depends(get_db)):
 @app.get("/zaal-aantal")
 def zaal_aantal(db=Depends(get_db)):
     from . import zaal as ZA
-    return JSONResponse({"n": len(ZA.clips(db))}, headers={"Access-Control-Allow-Origin": "*"})
+    return JSONResponse({"n": len(ZA.bestanden() or ZA.clips(db))}, headers={"Access-Control-Allow-Origin": "*"})
