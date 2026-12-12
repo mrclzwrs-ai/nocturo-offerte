@@ -20,6 +20,7 @@
           <select name="lang">{% for l in langs %}<option value="{{ l }}" {{ 'selected' if l == lang }}>{{ lang_names[l] }}</option>{% endfor %}</select></div>
       </div>
       <button class="knop groot" style="width:100%">{{ T('start_trial') }}</button>
+      <p style="margin:10px 0 0;text-align:center;font-size:14px;color:var(--grijs,#6B7884)">{{ K('reg_nokaart') }}</p>
     </form>
   </div>
   <p class="of">{{ T('have_account') }} <a href="/login">{{ T('login') }}</a> · <a href="/demo">{{ T('try_demo') }}</a></p>

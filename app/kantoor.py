@@ -306,6 +306,7 @@ TEKSTEN.update({
                   "La oficina hace el trabajo, pero vender sigue siendo cosa de personas. En este curso aprendes cómo funciona de verdad vender en línea, con 50 años de experiencia. Con tu propio guía del curso que piensa contigo, día y noche. La primera lección es gratis. (Por ahora en neerlandés.)"],
     "cu_knop": ["Gratis eerste les", "Free first lesson", "Kostenlose erste Lektion", "Première leçon gratuite", "Primera lección gratis"],
     "v_failed": ["Dit filmpje is mislukt.", "This video failed.", "Dieses Video ist fehlgeschlagen.", "Cette vidéo a échoué.", "Este vídeo ha fallado."],
+    "reg_nokaart": ["Geen creditcard nodig. 7 dagen gratis.", "No credit card needed. Free for 7 days.", "Keine Kreditkarte nötig. 7 Tage kostenlos.", "Aucune carte bancaire requise. 7 jours gratuits.", "Sin tarjeta de crédito. 7 días gratis."],
     "reg_sub": ["Jouw robotteam", "Your robot team", "Ihr Roboter-Team", "Votre équipe de robots", "Tu equipo de robots"],
     "reg_tag": ["Klanten zoeken, mailen, offertes en filmpjes: je kantoor doet het voor je. Probeer 7 dagen gratis.",
                 "Finding customers, emails, quotes and videos: your office does it for you. Try it free for 7 days.",
