@@ -217,6 +217,18 @@ class Media(Base):
     created_at = Column(DateTime, default=datetime.utcnow)
 
 
+class EigenStem(Base):
+    """Eigen stem (13 dec 2026): één opname per bedrijf, met toestemming van de spreker.
+    De montagemachine maakt er per filmpje een tijdelijke ElevenLabs-kloon van en verwijdert die meteen."""
+    __tablename__ = "nocturo_eigen_stem"
+    id = Column(Integer, primary_key=True)
+    company_id = Column(Integer, ForeignKey("companies.id"), nullable=False, unique=True, index=True)
+    mime = Column(String(50), default="audio/mpeg")
+    data = Column(LargeBinary, nullable=False)
+    toestemming = Column(Text, default="")        # de precieze tekst waar de klant ja op zei
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+
 class Klant(Base):
     """Voor wie werk je? Een klant van de gebruiker (bijv. Ronald werkt voor een andere zaak)."""
     __tablename__ = "nocturo_klant"

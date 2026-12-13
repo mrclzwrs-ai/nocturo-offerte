@@ -111,10 +111,11 @@
     </div>
     <div class="veld"><label>{{ K('v_voice') }}</label>
       <div class="stemkeus">
-        {% for key in ['', 'man', 'jong', 'vrouw'] %}
+        {% for key in ['', 'man', 'jong', 'vrouw'] + (['eigen'] if eigen_sinds else []) %}
         <label class="muz"><input type="radio" name="stem" value="{{ key }}" {{ 'checked' if key == ((keus.stem if keus else '') or '') }}><span><b>{{ K('stem_' ~ (key or 'std')) }}</b><small>{{ K('stem_' ~ (key or 'std') ~ '_uitleg') }}</small></span></label>
         {% endfor %}
       </div>
+      {% if eigen_aan and not eigen_sinds %}<div class="hint"><a href="#eigenstem">{{ K('es_titel') }} →</a></div>{% endif %}
     </div>
     <div class="veld"><label>{{ K('v_music') }}</label>
       <div class="muzkeus">
@@ -150,6 +151,27 @@
     {% if not actief %}<a class="knop" href="/kantoor">{{ K('rent') }}</a>{% endif %}
   {% endif %}
 </section>
+
+{% if eigen_aan %}
+<section class="paneel" id="eigenstem">
+  <h2>{{ K('es_titel') }}</h2>
+  <p>{{ K('es_uitleg') }}</p>
+  {% if eigen_sinds %}
+  <p>{{ K('es_heb', d=eigen_sinds) }}</p>
+  <form method="post" action="/video/eigenstem/weg" style="margin-bottom:14px"><button class="knop lijn">{{ K('es_weg') }}</button></form>
+  {% endif %}
+  <form method="post" action="/video/eigenstem" enctype="multipart/form-data">
+    {% if eigen_sinds %}<p class="hint" style="margin-top:0"><b>{{ K('es_vervangen') }}</b></p>{% endif %}
+    <p class="hint">{{ K('es_tip') }}</p>
+    <div class="veld"><label for="es-bestand">{{ K('es_bestand') }}</label>
+      <input id="es-bestand" type="file" name="opname" accept="audio/*,.m4a,.mp3,.wav" required></div>
+    <label style="display:flex;gap:8px;align-items:flex-start;margin:12px 0">
+      <input type="checkbox" name="toestemming" value="ja" required style="margin-top:4px;width:20px;height:20px;flex:none">
+      <span>{{ K('es_toestemming') }}</span></label>
+    <button class="knop">{{ K('es_opslaan') }}</button>
+  </form>
+</section>
+{% endif %}
 
 <section class="paneel">
   <h2>{{ K('v_mine') }}</h2>

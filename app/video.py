@@ -41,6 +41,39 @@ VOICE_IDS = {
 STEMMEN = {"man": "pNInz6obpgDQGcFmaJgB",    # Adam: zware mannenstem
            "jong": "TX3LPaxmHKxFdv7VOQHJ",   # Liam: jonge, heldere mannenstem
            "vrouw": "21m00Tcm4TlvDq8ikWAM"}
+# Eigen stem (13 dec 2026): de klant levert één opname aan; "eigen" in Video.stem.
+# Aan met EIGEN_STEM_AAN=1, en alleen via de eigen montagemachine (Creatomate kan geen stem klonen).
+EIGEN = "eigen"
+EIGEN_MAX = 10 * 1024 * 1024
+EIGEN_MIN = 20 * 1024
+
+
+def eigen_stem_aan() -> bool:
+    return os.environ.get("EIGEN_STEM_AAN", "") == "1" and montage_aan()
+
+
+def _stem_handtekening(company_id: int, tot: int) -> str:
+    import hmac as _h, hashlib as _hl
+    return _h.new(os.environ.get("MONTAGE_SECRET", "").encode(), f"stem:{company_id}:{tot}".encode(), _hl.sha256).hexdigest()
+
+
+def stemopname_link(base_url: str, company_id: int) -> str:
+    """Korte, ondertekende link (30 minuten) waarmee alleen de montagemachine de opname ophaalt."""
+    tot = int(time.time()) + 30 * 60
+    return f"{base_url}/stemopname/{company_id}.{tot}.{_stem_handtekening(company_id, tot)}"
+
+
+def stemopname_bedrijf(stuk: str) -> int | None:
+    import hmac as _h
+    m = re.fullmatch(r"(\d+)\.(\d+)\.([a-f0-9]{64})", stuk or "")
+    if not m or not os.environ.get("MONTAGE_SECRET"):
+        return None
+    cid, tot = int(m.group(1)), int(m.group(2))
+    if tot < time.time():
+        return None
+    return cid if _h.compare_digest(m.group(3), _stem_handtekening(cid, tot)) else None
+
+
 CTA = {"nl": "Bestel nu bij ", "en": "Shop now at ", "de": "Jetzt bestellen bei ",
        "fr": "Commandez sur ", "es": "Pide ahora en "}
 SLOGANS = ["Op is op!", "Wacht niet te lang!", "Mis het niet!", "Snel zijn is de boodschap!", "Gun jezelf iets moois!",
@@ -599,7 +632,9 @@ def _render_montage(v, bronnen: list, base_url: str, shop_name: str, website: st
         "media": media,
         "voice": {"text": v.voiceover,
                   "voiceId": STEMMEN.get(getattr(v, "stem", "") or "", VOICE_IDS[lang]),
-                  "model": "eleven_multilingual_v2"},
+                  "model": "eleven_multilingual_v2",
+                  # eigen stem: de machine maakt een tijdelijke kloon uit de opname en verwijdert die meteen
+                  **({"cloneFrom": stemopname_link(base_url, v.company_id)} if getattr(v, "stem", "") == EIGEN else {})},
         "music": f"{base_url}/static/muziek/{kies_muziek(getattr(v, 'muziek', '') or '', stijl)}.mp3",
         # 0.1 (de standaard van de machine) was onder de stem bijna niet te horen (3 dec 2026)
         "musicVolume": MUZIEK_VOLUME,
@@ -656,7 +691,8 @@ def _render(v, bronnen: list, base_url: str, shop_name: str, website: str, diens
             return _render_montage(v, bronnen, base_url, shop_name, website, dienst)
         except Exception as ex:
             # proeftijd: lukt het starten van de eigen machine niet, dan maakt Creatomate dit filmpje nog
-            if not os.environ.get("CREATOMATE_API_KEY"):
+            # (niet bij een eigen stem: Creatomate kan die niet maken, dan liever opnieuw proberen)
+            if not os.environ.get("CREATOMATE_API_KEY") or getattr(v, "stem", "") == EIGEN:
                 raise
             print(f"Video {v.id}: montagemachine niet gestart ({ex}); Creatomate neemt het over")
     lang = v.lang if v.lang in VOICE_IDS else "nl"

@@ -18,7 +18,7 @@ from . import ai
 from .calc import lines_of, notes_of, totals
 from .i18n import LANGS, LANG_NAMES, STEPS, d, date_str, money, number, t
 from .mailer import mail_ready, send_quote_mail
-from .models import AppSub, Company, StripeEvent, StripeSub, Media, Product, Quote, SAProfiel, SALead, SessionLocal, Video, VideoExtra, WebsiteCheck, init_db, TRIAL_DAYS
+from .models import AppSub, Company, EigenStem, StripeEvent, StripeSub, Media, Product, Quote, SAProfiel, SALead, SessionLocal, Video, VideoExtra, WebsiteCheck, init_db, TRIAL_DAYS
 from . import check as WC
 from .vragen import vragen_in
 from .handleiding import handleiding_in
@@ -823,7 +823,11 @@ def video_page(request: Request, db=Depends(get_db)):
             "stem": (getattr(vorig, "stem", "") or "") if vorig else "",
             "muziek": (getattr(vorig, "muziek", "") or "") if vorig else "",
             "onderaan": (getattr(vorig, "onderaan", "") or "").replace("auto-site", "") if vorig else ""}
+    eigen = db.query(EigenStem.created_at).filter(EigenStem.company_id == c.id).first() if VA.eigen_stem_aan() else None
+    if keus["stem"] == VA.EIGEN and not eigen:
+        keus["stem"] = ""
     return render(request, "video.html", c, lang, videos=videos, actief=actief, over=over, limiet=limiet, vooraf=vooraf, keus=keus, muziek=VA.MUZIEK,
+                  eigen_aan=VA.eigen_stem_aan(), eigen_sinds=(date_str(eigen[0], lang) if eigen else ""),
                   bezig=bezig, bezig_id=bezig_id, va_klaar=VA.klaar(), plus=video_plus(db, c), echt_kost=VA.ECHT_KOST,
                   zaal=_zaal_info(db, videos, lang) if bezig else None,
                   plus_aangevraagd=bool(subs_van(db, c).get("videoplus") and subs_van(db, c)["videoplus"].status == "aangevraagd"))
@@ -896,7 +900,10 @@ async def video_nieuw(request: Request, title: str = Form(...), price: str = For
               lang=vlang if vlang in LANGS else lang, media_tokens=",".join(tokens),
               stijl=stijl if stijl in VA.STIJLEN else VA.STANDAARD_STIJL,
               muziek=muziek if muziek in VA.MUZIEK_KEYS else "",
-              stem=stem if stem in VA.STEMMEN else "", echt=echt, beweging=(beweging.strip()[:600] if echt else ""),
+              stem=(stem if stem in VA.STEMMEN else
+                    VA.EIGEN if (stem == VA.EIGEN and VA.eigen_stem_aan()
+                                 and db.query(EigenStem.id).filter(EigenStem.company_id == c.id).first()) else ""),
+              echt=echt, beweging=(beweging.strip()[:600] if echt else ""),
               winkel=(winkel.strip() or c.name)[:255], site=(site.strip() or c.website or "")[:255],
               # naam leeg gelaten maar website wel ingevuld: dan altijd de website onderaan (zoals de hint belooft),
               # ook als "naam" nog van het vorige filmpje aan stond
@@ -909,6 +916,68 @@ async def video_nieuw(request: Request, title: str = Form(...), price: str = For
     flash(request, K.k("v_started_echt" if echt else "v_started", lang))
     return go("/video")
 
+
+
+@app.post("/video/eigenstem")
+async def eigen_stem_opslaan(request: Request, toestemming: str = Form(""), opname: UploadFile | None = File(None),
+                             db=Depends(get_db)):
+    """Eigen stem: één opname per bedrijf, alleen met toestemming van de spreker (13 dec 2026)."""
+    c, lang = company_ctx(request, db)
+    if c.is_demo:
+        return go("/aanmelden")
+    if not VA.eigen_stem_aan():
+        return go("/video")
+    if toestemming != "ja":
+        flash(request, K.k("es_toestemming_nodig", lang), "fout")
+        return go("/video#eigenstem")
+    if opname is None or not opname.filename:
+        flash(request, K.k("es_geen_bestand", lang), "fout")
+        return go("/video#eigenstem")
+    data = await opname.read()
+    naam = opname.filename.lower()
+    mime = (opname.content_type or "").lower()
+    if not mime.startswith("audio/") and mime not in ("video/mp4", "video/quicktime"):
+        mime = ("audio/mp4" if naam.endswith((".m4a", ".mp4")) else "audio/wav" if naam.endswith(".wav")
+                else "audio/mpeg" if naam.endswith(".mp3") else "")
+    if not mime:
+        flash(request, K.k("es_geen_geluid", lang), "fout")
+        return go("/video#eigenstem")
+    if len(data) > VA.EIGEN_MAX:
+        flash(request, K.k("es_te_groot", lang), "fout")
+        return go("/video#eigenstem")
+    if len(data) < VA.EIGEN_MIN:
+        flash(request, K.k("es_te_kort", lang), "fout")
+        return go("/video#eigenstem")
+    rij = db.query(EigenStem).filter(EigenStem.company_id == c.id).first()
+    if not rij:
+        rij = EigenStem(company_id=c.id, data=data)
+        db.add(rij)
+    rij.data, rij.mime, rij.created_at = data, mime, datetime.utcnow()
+    rij.toestemming = K.k("es_toestemming", lang)   # de precieze tekst waar de klant ja op zei
+    db.commit()
+    flash(request, K.k("es_opgeslagen", lang))
+    return go("/video#eigenstem")
+
+
+@app.post("/video/eigenstem/weg")
+def eigen_stem_weg(request: Request, db=Depends(get_db)):
+    c, lang = company_ctx(request, db)
+    if c.is_demo:
+        return go("/aanmelden")
+    db.query(EigenStem).filter(EigenStem.company_id == c.id).delete()
+    db.commit()
+    flash(request, K.k("es_verwijderd", lang))
+    return go("/video#eigenstem")
+
+
+@app.get("/stemopname/{stuk}")
+def stemopname(stuk: str, db=Depends(get_db)):
+    """De opname, alleen voor de montagemachine via een ondertekende link van 30 minuten."""
+    cid = VA.stemopname_bedrijf(stuk)
+    rij = db.query(EigenStem).filter(EigenStem.company_id == cid).first() if cid else None
+    if not rij:
+        raise HTTPException(404)
+    return Response(bytes(rij.data), media_type=rij.mime, headers={"Cache-Control": "no-store"})
 
 
 @app.post("/video/extra")
