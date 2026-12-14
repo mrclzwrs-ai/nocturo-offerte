@@ -11,11 +11,11 @@ import os
 import random
 import threading
 import time
-from datetime import datetime
+from datetime import datetime, timedelta
 
 import requests
 
-from .models import SessionLocal, Video
+from .models import EigenStem, SessionLocal, Video
 
 TEMPLATE_ID = os.environ.get("CREATOMATE_TEMPLATE_ID", "57d4692e-4428-4563-b410-93ab5a62b120")  # oude stijl
 STIJLEN = {
@@ -72,6 +72,73 @@ def stemopname_bedrijf(stuk: str) -> int | None:
     if tot < time.time():
         return None
     return cid if _h.compare_digest(m.group(3), _stem_handtekening(cid, tot)) else None
+
+
+KLOON_DAGEN = 14
+
+
+def _nieuwe_kloon_naam(company_id: int) -> str:
+    return f"nrclone-nk-{company_id}-{int(time.time() * 1000)}"
+
+
+def verwijder_klonen(namen: list[str]) -> None:
+    """Vraag de montagemachine om klonen bij ElevenLabs te verwijderen (op naam)."""
+    namen = [n for n in namen if n and n.startswith("nrclone-")]
+    if not namen or not montage_aan():
+        return
+    try:
+        r = requests.post("https://api.render.com/v1/flow-runs", timeout=60,
+                          headers={"Authorization": f"Bearer {os.environ['RENDER_MONTAGE_API_KEY']}",
+                                   "Content-Type": "application/json"},
+                          json={"flow": "shopreels-montage/removeVoices", "input": [{"names": namen}]})
+        if r.status_code >= 300:
+            print(f"Klonen verwijderen mislukt {r.status_code}: {r.text[:200]}")
+    except Exception as ex:
+        print(f"Klonen verwijderen mislukt: {ex}")
+
+
+def gebruik_kloon(company_id: int) -> str:
+    """Naam van de kloon voor dit bedrijf (blijft gelijk zolang de opname gelijk blijft) en 'nu gebruikt'."""
+    with SessionLocal() as db:
+        rij = db.query(EigenStem).filter(EigenStem.company_id == company_id).first()
+        if not rij:
+            return ""
+        if not rij.kloon_naam:
+            rij.kloon_naam = _nieuwe_kloon_naam(company_id)
+        rij.kloon_gebruikt = datetime.utcnow()
+        db.commit()
+        return rij.kloon_naam
+
+
+def ruim_klonen_op() -> int:
+    """Klonen die 14 dagen niet gebruikt zijn gaan weg bij ElevenLabs (de opname blijft bij ons)."""
+    grens = datetime.utcnow() - timedelta(days=KLOON_DAGEN)
+    with SessionLocal() as db:
+        rijen = db.query(EigenStem).filter(EigenStem.kloon_naam.isnot(None), EigenStem.kloon_gebruikt.isnot(None),
+                                           EigenStem.kloon_gebruikt < grens).all()
+        if not rijen:
+            return 0
+        verwijder_klonen([r.kloon_naam for r in rijen])
+        for r in rijen:
+            r.kloon_gebruikt = None
+        db.commit()
+        return len(rijen)
+
+
+def start_kloon_opruimer():
+    import threading
+
+    def loop():
+        time.sleep(120)
+        while True:
+            try:
+                n = ruim_klonen_op()
+                if n:
+                    print(f"{n} ongebruikte stemkloon/klonen verwijderd")
+            except Exception as ex:
+                print(f"Klonen opruimen mislukt: {ex}")
+            time.sleep(6 * 3600)
+    threading.Thread(target=loop, daemon=True, name="kloon-opruimer").start()
 
 
 CTA = {"nl": "Bestel nu bij ", "en": "Shop now at ", "de": "Jetzt bestellen bei ",
@@ -633,8 +700,9 @@ def _render_montage(v, bronnen: list, base_url: str, shop_name: str, website: st
         "voice": {"text": v.voiceover,
                   "voiceId": STEMMEN.get(getattr(v, "stem", "") or "", VOICE_IDS[lang]),
                   "model": "eleven_multilingual_v2",
-                  # eigen stem: de machine maakt een tijdelijke kloon uit de opname en verwijdert die meteen
-                  **({"cloneFrom": stemopname_link(base_url, v.company_id)} if getattr(v, "stem", "") == EIGEN else {})},
+                  # eigen stem: de machine maakt een kloon uit de opname (blijft staan zolang hij gebruikt wordt)
+                  **({"cloneFrom": stemopname_link(base_url, v.company_id), "cloneName": gebruik_kloon(v.company_id)}
+                     if getattr(v, "stem", "") == EIGEN else {})},
         "music": f"{base_url}/static/muziek/{kies_muziek(getattr(v, 'muziek', '') or '', stijl)}.mp3",
         # 0.1 (de standaard van de machine) was onder de stem bijna niet te horen (3 dec 2026)
         "musicVolume": MUZIEK_VOLUME,

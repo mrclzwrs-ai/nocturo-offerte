@@ -219,7 +219,8 @@ class Media(Base):
 
 class EigenStem(Base):
     """Eigen stem (13 dec 2026): één opname per bedrijf, met toestemming van de spreker.
-    De montagemachine maakt er per filmpje een tijdelijke ElevenLabs-kloon van en verwijdert die meteen."""
+    De montagemachine maakt er een ElevenLabs-kloon van; die blijft staan zolang hij gebruikt wordt
+    en gaat weg na 14 dagen zonder gebruik, of meteen als de opname vervangen/verwijderd wordt."""
     __tablename__ = "nocturo_eigen_stem"
     id = Column(Integer, primary_key=True)
     company_id = Column(Integer, ForeignKey("companies.id"), nullable=False, unique=True, index=True)
@@ -227,6 +228,9 @@ class EigenStem(Base):
     data = Column(LargeBinary, nullable=False)
     toestemming = Column(Text, default="")        # de precieze tekst waar de klant ja op zei
     created_at = Column(DateTime, default=datetime.utcnow)
+    # (14 dec 2026) de kloon bij ElevenLabs blijft staan zolang hij gebruikt wordt; na 14 dagen weg
+    kloon_naam = Column(String(120), default=None)
+    kloon_gebruikt = Column(DateTime, default=None)
 
 
 class Klant(Base):
@@ -313,6 +317,8 @@ def init_db():
         with engine.begin() as con:
             if engine.dialect.name == "postgresql":
                 con.execute(_sql("ALTER TABLE nocturo_video ADD COLUMN IF NOT EXISTS stijl VARCHAR(20) DEFAULT 'foto'"))
+                con.execute(_sql("ALTER TABLE nocturo_eigen_stem ADD COLUMN IF NOT EXISTS kloon_naam VARCHAR(120)"))
+                con.execute(_sql("ALTER TABLE nocturo_eigen_stem ADD COLUMN IF NOT EXISTS kloon_gebruikt TIMESTAMP"))
                 con.execute(_sql("ALTER TABLE companies ADD COLUMN IF NOT EXISTS doelgroep VARCHAR(10) DEFAULT ''"))
                 con.execute(_sql("ALTER TABLE nocturo_video ADD COLUMN IF NOT EXISTS muziek VARCHAR(60) DEFAULT ''"))
                 con.execute(_sql("ALTER TABLE nocturo_video ADD COLUMN IF NOT EXISTS winkel VARCHAR(255) DEFAULT ''"))

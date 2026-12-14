@@ -58,6 +58,7 @@ def _startup():
     except Exception as ex:
         print("Klanten herstarten mislukt:", ex)
     LB.start_dagelijks()
+    VA.start_kloon_opruimer()
     try:
         SA.eigen_profiel_klaarzetten()
         if os.environ.get("SA_PROEF_NU", "").strip() == "1":
@@ -949,12 +950,15 @@ async def eigen_stem_opslaan(request: Request, toestemming: str = Form(""), opna
         flash(request, K.k("es_te_kort", lang), "fout")
         return go("/video#eigenstem")
     rij = db.query(EigenStem).filter(EigenStem.company_id == c.id).first()
+    oude_kloon = rij.kloon_naam if rij else None
     if not rij:
         rij = EigenStem(company_id=c.id, data=data)
         db.add(rij)
     rij.data, rij.mime, rij.created_at = data, mime, datetime.utcnow()
+    rij.kloon_naam, rij.kloon_gebruikt = None, None   # nieuwe opname = nieuwe kloon
     rij.toestemming = K.k("es_toestemming", lang)   # de precieze tekst waar de klant ja op zei
     db.commit()
+    VA.verwijder_klonen([oude_kloon])                 # de oude kloon hoort bij de oude opname
     flash(request, K.k("es_opgeslagen", lang))
     return go("/video#eigenstem")
 
@@ -964,8 +968,11 @@ def eigen_stem_weg(request: Request, db=Depends(get_db)):
     c, lang = company_ctx(request, db)
     if c.is_demo:
         return go("/aanmelden")
+    rij = db.query(EigenStem).filter(EigenStem.company_id == c.id).first()
+    oude_kloon = rij.kloon_naam if rij else None
     db.query(EigenStem).filter(EigenStem.company_id == c.id).delete()
     db.commit()
+    VA.verwijder_klonen([oude_kloon])
     flash(request, K.k("es_verwijderd", lang))
     return go("/video#eigenstem")
 
