@@ -197,7 +197,7 @@ def koppel_melding(q) -> tuple:
     if q.get("error"):
         log(f"koppelen niet gelukt: {q.get('platform', '')} | {q.get('error')} | {str(q.get('error_message') or '')[:200]}")
         if q.get("error") == "account_mismatch":
-            return "Er stond een ander Instagram-account open dan je had ingevuld. Er is niets gekoppeld. Wissel eerst van account (stap 1) en probeer het dan nog eens.", "fout"
+            return "Er stond een ander Instagram-account open dan je had ingevuld. Er is niets gekoppeld. Zet het vinkje bij \"meer dan één account\" aan en probeer het nog eens.", "fout"
         if q.get("error") == "oauth_denied":
             return "Er is geen toestemming gegeven, dus er is niets gekoppeld.", "fout"
         return "Koppelen is niet gelukt. Zeg het tegen Claude, die kan zien wat er misging.", "fout"

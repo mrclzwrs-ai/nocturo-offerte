@@ -23,15 +23,25 @@
     <form method="post" action="/beheer/plaatsen/koppel/instagram" autocomplete="off">
       <label for="ig">Welk Instagram-account wil je koppelen?</label>
       <input id="ig" name="naam" value="{{ volgende }}" placeholder="gebruikersnaam" autocapitalize="off" autocorrect="off" spellcheck="false" style="width:100%;max-width:420px;box-sizing:border-box;margin:6px 0 10px;display:block">
-      <p style="margin:14px 0 6px"><b>Makkelijk: zonder wachtwoord</b></p>
-      <p class="hint" style="margin:0 0 8px">1. Open Instagram hier in de browser en kijk of het goede account open staat. Zo niet, tik op de drie streepjes en wissel van account. 2. Kom terug en tik op Koppelen.</p>
-      <div style="display:flex;gap:8px;flex-wrap:wrap">
-        <a class="knop lijn" href="https://www.instagram.com/">1. Instagram openen</a>
-        <button class="knop" name="hoe" value="open">2. Koppelen</button>
-      </div>
-      <p style="margin:18px 0 6px"><b>Of: zelf inloggen met naam en wachtwoord</b></p>
-      <button class="knop lijn" name="hoe" value="wachtwoord">Inloggen en koppelen</button>
-      <p class="hint">Staat er een ander account open dan je hierboven invult, dan wordt er niets gekoppeld.</p>
+      <p class="hint" style="margin:0 0 12px">De naam die mensen op je profiel zien, dus niet je e-mailadres.</p>
+      <label style="display:flex;gap:10px;align-items:flex-start;margin:0 0 14px"><input type="checkbox" name="hoe" value="wachtwoord" style="width:22px;height:22px;margin:0;flex:none">
+        <span>Ik heb meer dan één Instagram-account<br><span class="hint">Instagram vraagt je dan om in te loggen. Ben je al ingelogd met het goede account, laat het vinkje dan uit.</span></span></label>
+      <button class="knop">Koppelen</button>
+      <details style="margin-top:16px"><summary><b>Als Instagram vraagt om in te loggen</b></summary><ul>
+        <li>Vul de accountnaam in, niet je e-mailadres. Heb je meer accounts op één e-mailadres, dan kan Instagram de verkeerde pakken.</li>
+        <li>Zie je een lijstje met een ander account? Tik op "Ander profiel gebruiken".</li>
+        <li>Typ het wachtwoord zelf als je iPad een oud wachtwoord invult.</li>
+        <li>Tik daarna op "Toestaan".</li></ul></details>
+      <details style="margin-top:8px"><summary><b>Blijft Instagram hangen?</b></summary><ul>
+        <li>Instagram kan vragen of je een robot bent, of een code per e-mail sturen. Dat is normaal: maak het af en sluit het venster niet.</li>
+        <li>Wacht hij op goedkeuring op een ander apparaat en zie je daar niets? Tik op "Andere manier proberen" en kies e-mail.</li>
+        <li>Kom je op de voorpagina van Instagram uit? Dan ben je ingelogd. Ga terug en tik nog één keer op Koppelen, nu zonder het vinkje.</li></ul></details>
+      <details style="margin-top:8px"><summary><b>Ik weet mijn wachtwoord niet, of ik heb er nooit een gehad</b></summary><ol>
+        <li>Open de Instagram-app en wissel naar dit account.</li>
+        <li>Tik rechtsboven op de drie streepjes en dan op "Accountcentrum".</li>
+        <li>Tik op "Wachtwoord en beveiliging", dan op "Wachtwoord wijzigen", en kies dit account.</li>
+        <li>Kies een wachtwoord en kom hier terug. Je andere accounts houden hun eigen wachtwoord.</li></ol></details>
+      <p class="hint" style="margin-top:14px">Staat er een ander account open dan je hierboven invult, dan wordt er niets gekoppeld.</p>
     </form>
   {% endif %}
 </section>
