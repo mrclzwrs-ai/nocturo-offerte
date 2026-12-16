@@ -18,6 +18,7 @@ from cryptography.fernet import Fernet
 from ..models import Company, SALead, SAProfiel, SessionLocal
 from . import detective as det
 from . import outreach_core as oc
+from . import taalcheck
 
 LIJST_URL = "https://raw.githubusercontent.com/mrclzwrs-ai/Shopify-outreach-app/main/shopify_winkels.txt"
 LIJST_PAD = os.path.join(os.path.dirname(os.path.abspath(__file__)), "shopify_winkels.txt")
@@ -42,14 +43,16 @@ kregen na 158 verstuurde mails maar één (afwijzend) antwoord. Deze mail moet d
 - Geen kritiek op hun website, geen druk, geen nep-urgentie, geen beloftes over omzet.
 - Eindig met één simpele vraag die ze met één woord kunnen beantwoorden (bijv. "Is video iets waar jullie dit jaar
   mee aan de slag willen?").
-- Onderwerp: 2 tot 5 woorden, persoonlijk en rustig, alsof een mens het typt (bijv. "jullie Legacy Flap Set"),
-  geen reclametaal, geen uitroeptekens.
+- Onderwerp: 2 tot 5 woorden, persoonlijk en rustig, alsof een mens het typt, geen reclametaal, geen uitroeptekens.
+  Het onderwerp staat ALTIJD in dezelfde taal als de mail. Voorbeeld per taal: Engels "your Legacy Flap Set",
+  Nederlands "jullie Legacy Flap Set", Duits "euer Legacy Flap Set", Spaans "vuestro Legacy Flap Set".
 Regels:
 - Geen namen van medewerkers of eigenaren en geen privégegevens. Begin gewoon met "Hi," / "Hoi," / "Hallo," (in de taal van de mail).
-- Schrijf in de gevraagde taal; het rapport altijd in het Nederlands.
+- Schrijf onderwerp én mail volledig in de gevraagde taal, ook als deze opdracht in het Nederlands is.
+  Alleen het rapport is altijd in het Nederlands.
 - Zet de link precies zoals gegeven één keer onder de vraag. Eindig met een groet en de naam van de afzender.
 Antwoord ALLEEN met geldige JSON:
-{"rapport": "3 tot 5 korte zinnen in het Nederlands", "onderwerp": "korte, persoonlijke onderwerpregel", "mail": "de volledige mailtekst"}"""
+{"rapport": "3 tot 5 korte zinnen in het Nederlands", "onderwerp": "korte, persoonlijke onderwerpregel in de taal van de mail", "mail": "de volledige mailtekst in de gevraagde taal"}"""
 
 
 # ---------- wachtwoord versleutelen ----------
@@ -95,17 +98,23 @@ def schrijf_mail(lead, profiel, ai=None):
         naam = lead.get("domein")
     prompt = (f"AANBOD van de ondernemer:\n{profiel.aanbod}\n\nWinkel: {naam}\nWebsite: {lead['website']}\n"
               f"Taal van de mail: {TAALNAAM.get(taal, 'Engels')}\nAfzender (naam onder de mail): {profiel.afzender}\n"
-              f"Link: {profiel.link}\n\nOpenbare tekst van hun website:\n\"\"\"\n{tekst}\n\"\"\"")
-    data = None
-    for _ in range(2):
+              f"Link: {profiel.link}\n\nOpenbare tekst van hun website:\n\"\"\"\n{tekst}\n\"\"\"\n\n"
+              f"Let op: onderwerp en mail allebei volledig in het {TAALNAAM.get(taal, 'Engels')}.")
+    data, extra = None, ""
+    for _ in range(3):
         try:
-            antwoord = ai(prompt) if ai else _vraag(prompt)
-            data = det._lees_json(antwoord)
-            break
+            antwoord = ai(prompt + extra) if ai else _vraag(prompt + extra)
+            poging = det._lees_json(antwoord)
+            fout = taalcheck.verkeerd(poging["onderwerp"], poging["mail"], taal)
         except Exception:
             continue
+        if not fout:
+            data = poging
+            break
+        print(f"S&A taalcontrole: {lead.get('domein', '')} – {fout} niet in {taal} – {poging['onderwerp']}", flush=True)
+        extra = f"\n\nJe vorige versie was fout: het {fout} was niet in het {TAALNAAM.get(taal, 'Engels')}. Schrijf het opnieuw."
     if not data:
-        return None
+        return None     # liever geen brief dan een brief in de verkeerde taal
     mail = data["mail"].strip()
     if profiel.link and profiel.link not in mail:
         mail += f"\n\n{profiel.link}"
