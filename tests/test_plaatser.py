@@ -105,3 +105,29 @@ def test_paginas(z):
     assert r.status_code == 303 and r.headers["location"] == "https://instagram.com/oauth"
     assert b.get("/beheer").status_code == 200
     open("/tmp/pag.html", "w").write(b.get("/beheer/plaatsen").text)
+
+SL = "sk_" + "a1" * 32
+
+def test_sleutelveld(z, monkeypatch, capsys):
+    from starlette.testclient import TestClient
+    monkeypatch.delenv("ZERNIO_API_KEY")
+    with SessionLocal() as db:
+        for m in ("baas@x.nl", "klant@x.nl"): db.add(Company(email=m, name=m, password_hash=M.hash_pw("geheim1234")))
+        db.commit()
+    def inlog(m):
+        c = TestClient(M.app); c.post("/login", data={"email": m, "password": "geheim1234"}); return c
+    assert inlog("klant@x.nl").post("/beheer/plaatsen/sleutel", data={"sleutel": SL}).status_code == 404
+    assert not PL.sleutel_aanwezig()
+    b = inlog("baas@x.nl")
+    assert "Plak hier de sleutel" in b.get("/beheer/plaatsen").text
+    assert "geen sleutel van Zernio" in b.post("/beheer/plaatsen/sleutel", data={"sleutel": "hallo"}).text and not PL.sleutel_aanwezig()
+    r = b.post("/beheer/plaatsen/sleutel", data={"sleutel": f" {SL}\n"})
+    assert "staat erin en werkt" in r.text and "Instagram koppelen" in r.text and SL not in r.text
+    assert PL.sleutel() == SL and PL._kop()["Authorization"] == "Bearer " + SL
+    with SessionLocal() as db: assert SL not in db.get(PL.Instelling, "zernio").waarde
+    assert SL not in capsys.readouterr().out
+
+def test_afgekeurde_sleutel_niet_bewaard(z, monkeypatch):
+    monkeypatch.delenv("ZERNIO_API_KEY")
+    monkeypatch.setattr(PL.requests, "get", lambda *a, **k: R(401, {}))
+    assert "herkent" in PL.sleutel_bewaren(SL) and not PL.sleutel_aanwezig()

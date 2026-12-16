@@ -8,7 +8,12 @@
 <section class="paneel">
   <h2 style="margin-top:0">Accounts</h2>
   {% if not sleutel %}
-    <p>De sleutel van Zernio staat nog niet in het kantoor. Claude vertelt je hoe dat moet.</p>
+    <p>Plak hier de sleutel van Zernio en tik op Bewaren. Hij wordt versleuteld opgeslagen en is daarna niet meer te zien.</p>
+    <form method="post" action="/beheer/plaatsen/sleutel" autocomplete="off">
+      <input type="password" name="sleutel" required autocomplete="new-password" autocapitalize="off" spellcheck="false"
+        placeholder="Plak hier de sleutel" aria-label="Sleutel van Zernio" style="width:100%;box-sizing:border-box;margin-bottom:10px">
+      <button class="knop">Bewaren</button>
+    </form>
   {% else %}
     {% if fout %}<p class="hint">{{ fout }}</p>{% endif %}
     {% for a in accounts %}

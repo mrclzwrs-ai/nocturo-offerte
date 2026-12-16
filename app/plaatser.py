@@ -48,6 +48,13 @@ class Plaatsing(Base):
     created_at = Column(DateTime, default=datetime.utcnow)
 
 
+class Instelling(Base):
+    """Instellingen die Marcel zelf in het kantoor invult. De waarde staat versleuteld in de database."""
+    __tablename__ = "nocturo_instelling"
+    naam = Column(String(60), primary_key=True)
+    waarde = Column(Text, default="")
+
+
 class Onzeker(Exception):
     """Het verzoek is weg, maar we weten niet of het filmpje online staat."""
 
@@ -63,12 +70,52 @@ def _log_eens(sleutel: str, tekst: str):
         log(tekst)
 
 
+def sleutel() -> str:
+    """De sleutel uit het plakveld op de beheerpagina, anders die van de server."""
+    from .sa.klant import ontsleutel
+    with SessionLocal() as db:
+        x = db.get(Instelling, "zernio")
+        eigen = ontsleutel(x.waarde) if x else ""
+    return eigen or os.environ.get("ZERNIO_API_KEY", "").strip()
+
+
 def sleutel_aanwezig() -> bool:
-    return bool(os.environ.get("ZERNIO_API_KEY", "").strip())
+    return bool(sleutel())
+
+
+def sleutel_bewaren(nieuw: str) -> str:
+    """Probeert de sleutel eerst bij Zernio en bewaart hem dan versleuteld. Geeft een melding, of leeg als het goed is.
+    De sleutel zelf komt nooit in het logboek of terug op het scherm."""
+    from .sa.klant import versleutel
+    nieuw = "".join((nieuw or "").split())
+    if not re.fullmatch(r"sk_[A-Za-z0-9_-]{20,200}", nieuw):
+        return "Dit is geen sleutel van Zernio. Hij begint met sk_ en is lang. Kopieer hem nog eens."
+    try:
+        r = requests.get(BASIS + "/profiles", headers={"Authorization": f"Bearer {nieuw}", "Accept": "application/json"}, timeout=30)
+    except requests.RequestException:
+        return "Zernio geeft nu geen antwoord. Probeer het zo nog eens."
+    if r.status_code in (401, 403):
+        return "Zernio herkent deze sleutel niet. Kopieer hem nog eens, of maak een nieuwe."
+    if r.status_code >= 400:
+        return "Zernio geeft nu geen goed antwoord. Probeer het zo nog eens."
+    with SessionLocal() as db:
+        db.merge(Instelling(naam="zernio", waarde=versleutel(nieuw)))
+        db.commit()
+    log("sleutel bewaard en goedgekeurd door Zernio")
+    log_accounts()
+    return ""
+
+
+def log_accounts():
+    try:
+        log("gekoppeld bij Zernio: " + (", ".join(
+            f"{a['platform']} @{a['naam']}{'' if a['goed'] else ' (opnieuw inloggen)'}" for a in alle_accounts()) or "niets"))
+    except Exception as ex:
+        log(f"accounts opvragen mislukt: {ex}")
 
 
 def _kop(extra=None) -> dict:
-    return {"Authorization": f"Bearer {os.environ.get('ZERNIO_API_KEY', '').strip()}", "Accept": "application/json", **(extra or {})}
+    return {"Authorization": f"Bearer {sleutel()}", "Accept": "application/json", **(extra or {})}
 
 
 def _haal(pad: str, **params) -> dict:
@@ -99,13 +146,18 @@ def profiel_id() -> str:
 def accounts() -> list:
     lijst = _haal("/accounts", profileId=profiel_id()).get("accounts") or []
     return [{"id": _id(a), "platform": a.get("platform") or "", "naam": _naam(a.get("username")),
-             "goed": not (a.get("needsReconnection") or a.get("needsReconnect") or a.get("isActive") is False)}
+             "goed": _goed(a)}
             for a in lijst if _id(a)]
 
 
 def alle_accounts() -> list:
     """Alles wat aan deze Zernio hangt (ook van ShopReels), om te zien wat een extra account kost."""
-    return [{"platform": a.get("platform") or "", "naam": _naam(a.get("username"))} for a in _haal("/accounts").get("accounts") or []]
+    return [{"platform": a.get("platform") or "", "naam": _naam(a.get("username")), "goed": _goed(a)}
+            for a in _haal("/accounts").get("accounts") or []]
+
+
+def _goed(a: dict) -> bool:
+    return not (a.get("needsReconnection") or a.get("needsReconnect") or a.get("isActive") is False)
 
 
 def koppel_link(platform: str, terug: str) -> str:
@@ -278,12 +330,12 @@ def overzicht(db) -> list:
 def start():
     def loop():
         time.sleep(45)
-        log("aan" if sleutel_aanwezig() else "uit: ZERNIO_API_KEY ontbreekt nog")
         try:
+            log("aan" if sleutel_aanwezig() else "uit: de sleutel van Zernio ontbreekt nog")
             if sleutel_aanwezig():
-                log("gekoppeld bij Zernio: " + (", ".join(f"{a['platform']} @{a['naam']}" for a in alle_accounts()) or "niets"))
+                log_accounts()
         except Exception as ex:
-            log(f"accounts opvragen mislukt: {ex}")
+            log(f"start mislukt: {ex}")
         while True:
             try:
                 if sleutel_aanwezig():

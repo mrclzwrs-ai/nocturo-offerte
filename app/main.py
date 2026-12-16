@@ -1690,6 +1690,17 @@ def plaatser_pagina(request: Request, db=Depends(get_db)):
                   filmpjes=filmpjes, fout=fout)
 
 
+@app.post("/beheer/plaatsen/sleutel")
+def plaatser_sleutel(request: Request, sleutel: str = Form(""), db=Depends(get_db)):
+    need_admin(request, db)
+    fout = PL.sleutel_bewaren(sleutel)
+    if fout:
+        flash(request, fout, "fout")
+    else:
+        flash(request, "De sleutel staat erin en werkt.")
+    return go("/beheer/plaatsen")
+
+
 @app.post("/beheer/plaatsen/koppel/{platform}")
 def plaatser_koppel(platform: str, request: Request, db=Depends(get_db)):
     need_admin(request, db)
