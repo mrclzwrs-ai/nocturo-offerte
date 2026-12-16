@@ -26,6 +26,7 @@ from . import video as VA
 from .sa import klant as SA
 from . import kantoor as K
 from . import logboek as LB
+from . import plaatser as PL
 from .seed import DEMO_EMAIL, ensure_demo
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -58,6 +59,7 @@ def _startup():
     except Exception as ex:
         print("Klanten herstarten mislukt:", ex)
     LB.start_dagelijks()
+    PL.start()
     VA.start_kloon_opruimer()
     try:
         SA.eigen_profiel_klaarzetten()
@@ -1667,6 +1669,38 @@ def admin_page(request: Request, db=Depends(get_db)):
     from .verbruik import overzicht
     return render(request, "admin.html", c, c.lang, companies=companies, counts=counts, now=datetime.utcnow(),
                   subs=subs, apps=apps, verbruik=overzicht(db, 30))
+
+
+# ---------- de plaatsmachine: Marcels eigen filmpjes rechtstreeks op sociale media ----------
+@app.get("/beheer/plaatsen", response_class=HTMLResponse)
+def plaatser_pagina(request: Request, db=Depends(get_db)):
+    c = need_admin(request, db)
+    lijst, filmpjes, fout = [], [], ""
+    if PL.sleutel_aanwezig():
+        try:
+            lijst = PL.accounts()
+        except Exception as ex:
+            PL.log(f"accounts opvragen mislukt: {ex}")
+            fout = "Zernio geeft nu geen antwoord. Probeer het zo nog eens."
+    try:
+        filmpjes = PL.overzicht(db)
+    except Exception as ex:
+        PL.log(f"plan lezen mislukt: {ex}")
+    return render(request, "plaatser.html", c, c.lang, sleutel=PL.sleutel_aanwezig(), accounts=lijst,
+                  filmpjes=filmpjes, fout=fout)
+
+
+@app.post("/beheer/plaatsen/koppel/{platform}")
+def plaatser_koppel(platform: str, request: Request, db=Depends(get_db)):
+    need_admin(request, db)
+    if platform not in PL.KOPPELBAAR or not PL.sleutel_aanwezig():
+        raise HTTPException(404)
+    try:
+        return go(PL.koppel_link(platform, base_url(request) + "/beheer/plaatsen"))
+    except Exception as ex:
+        PL.log(f"koppelen mislukt: {ex}")
+        flash(request, "Koppelen lukt nu niet. Zeg het tegen Claude, die kan zien wat er misging.", "fout")
+        return go("/beheer/plaatsen")
 
 
 @app.post("/beheer/{cid}")

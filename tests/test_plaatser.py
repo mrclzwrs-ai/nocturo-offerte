@@ -1,0 +1,107 @@
+"""Proef met een nagemaakte Zernio: er gaat niets echt online."""
+import copy, json, os, tempfile
+from datetime import date, datetime, timedelta
+os.environ.update(DATABASE_URL="sqlite:///" + tempfile.mkdtemp() + "/t.db", ZERNIO_API_KEY="proef", ADMIN_EMAIL="baas@x.nl", SECRET_KEY="x")
+import pytest, requests
+from app import plaatser as PL
+from app import main as M
+from app import verbruik  # noqa: F401  (tabel)
+from app.models import Base, Company, SessionLocal, engine
+
+ITEM = {"id": "film-een", "titel": "Film een", "platform": "instagram", "account": "@Sell.Like.A.Human", "film": "https://x.nl/a.mp4",
+        "tekst": "Tekst van film een #a #b", "geldig_tot": "2026-12-31", "akkoord": True}
+DAG = date(2026, 12, 16)
+
+class R:
+    def __init__(s, code, d): s.status_code, s.d, s.text, s.content = code, d, json.dumps(d), b"x"
+    def json(s): return s.d
+    def raise_for_status(s): pass
+
+@pytest.fixture
+def z(monkeypatch):
+    Base.metadata.drop_all(engine); Base.metadata.create_all(engine); PL._laatste_log.clear()
+    class Z: plan=[copy.deepcopy(ITEM)]; posts=[]; post=R(201, {"post": {"_id": "p1", "platforms": [{"status": "published", "platformPostUrl": "https://instagram.com/reel/1"}]}}); later=None
+    Z.accs=[{"_id": "fout", "platform": "instagram", "username": "zweersmarcel"}, {"_id": "goed", "platform": "instagram", "username": "sell.like.a.human"}]
+    Z.posts=[]
+    def get(url, **k):
+        if url == PL.PLAN_URL: return R(200, {"filmpjes": Z.plan})
+        if url.endswith("/profiles"): return R(200, {"profiles": [{"_id": "pr", "name": PL.PROFIEL}]})
+        if url.endswith("/accounts"): return R(200, {"accounts": Z.accs})
+        if "/posts/" in url: return R(200, {"post": Z.later})
+        if "/connect/" in url: return R(200, {"authUrl": "https://instagram.com/oauth"})
+        raise AssertionError(url)
+    def post(url, **k):
+        Z.posts.append(k)
+        if isinstance(Z.post, Exception): raise Z.post
+        return Z.post
+    monkeypatch.setattr(PL.requests, "get", get); monkeypatch.setattr(PL.requests, "post", post)
+    return Z
+
+def stand():
+    with SessionLocal() as db: return [(p.plan_id, p.status) for p in db.query(PL.Plaatsing).all()]
+
+def test_goed_account_goede_tekst_en_maar_een_keer(z):
+    for _ in range(3): PL.ronde(DAG)
+    assert len(z.posts) == 1 and stand() == [("film-een", "geplaatst")]
+    j = z.posts[0]["json"]
+    assert j["content"] == "Tekst van film een #a #b" and j["mediaItems"][0]["url"] == "https://x.nl/a.mp4"
+    assert j["platforms"] == [{"platform": "instagram", "accountId": "goed"}]
+
+@pytest.mark.parametrize("w", [False, "true", 1, None])
+def test_zonder_ja_niets(z, w):
+    z.plan[0]["akkoord"] = w; PL.ronde(DAG); assert not z.posts
+
+def test_verkeerd_account_niets(z):
+    z.accs = z.accs[:1]; PL.ronde(DAG); assert not z.posts and not stand()
+
+def test_account_moet_opnieuw_inloggen(z):
+    z.accs[1]["needsReconnection"] = True; PL.ronde(DAG); assert not z.posts
+
+def test_verlopen_niets(z):
+    PL.ronde(date(2027, 1, 1)); assert not z.posts
+
+@pytest.mark.parametrize("k,v", [("tekst", ""), ("tekst", "#a #b #c #d #e #f"), ("film", ""), ("platform", "x"), ("geldig_tot", "")])
+def test_onvolledig_niets(z, k, v):
+    z.plan[0][k] = v; PL.ronde(DAG); assert not z.posts
+
+def test_dubbel_id_niets(z):
+    z.plan.append(dict(ITEM, film="https://x.nl/b.mp4"))
+    with pytest.raises(RuntimeError): PL.ronde(DAG)
+    assert not z.posts
+
+@pytest.mark.parametrize("p", [requests.ReadTimeout(), requests.ConnectionError(), R(503, {}), R(409, {})])
+def test_onzeker_nooit_opnieuw(z, p):
+    z.post = p
+    for _ in range(3): PL.ronde(DAG)
+    assert len(z.posts) == 1 and stand() == [("film-een", "onzeker")]
+
+def test_mislukt(z):
+    z.post = R(400, {"error": "nee"}); PL.ronde(DAG); PL.ronde(DAG)
+    assert len(z.posts) == 1 and stand() == [("film-een", "mislukt")]
+
+def test_later_klaar(z):
+    z.post = R(207, {"post": {"_id": "p1", "status": "scheduled", "platforms": [{"status": "pending"}]}})
+    PL.ronde(DAG); assert stand() == [("film-een", "bezig")]
+    z.later = {"_id": "p1", "platforms": [{"status": "published", "platformPostUrl": "https://instagram.com/reel/1"}]}
+    PL.ronde(DAG); assert stand() == [("film-een", "geplaatst")] and len(z.posts) == 1
+
+def test_herstart_midden_in_versturen(z):
+    with SessionLocal() as db:
+        db.add(PL.Plaatsing(plan_id="film-een", created_at=datetime.utcnow() - timedelta(hours=1))); db.commit()
+    PL.ronde(DAG); assert not z.posts and stand() == [("film-een", "onzeker")]
+
+def test_paginas(z):
+    from starlette.testclient import TestClient
+    with SessionLocal() as db:
+        for m in ("baas@x.nl", "klant@x.nl"): db.add(Company(email=m, name=m, password_hash=M.hash_pw("geheim1234")))
+        db.commit()
+    def inlog(m):
+        c = TestClient(M.app); c.post("/login", data={"email": m, "password": "geheim1234"}); return c
+    k = inlog("klant@x.nl")
+    assert k.get("/beheer/plaatsen").status_code == 404 and k.post("/beheer/plaatsen/koppel/instagram").status_code == 404
+    b = inlog("baas@x.nl"); r = b.get("/beheer/plaatsen")
+    assert r.status_code == 200 and "Tekst van film een" in r.text and "@sell.like.a.human" in r.text
+    r = b.post("/beheer/plaatsen/koppel/instagram", follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == "https://instagram.com/oauth"
+    assert b.get("/beheer").status_code == 200
+    open("/tmp/pag.html", "w").write(b.get("/beheer/plaatsen").text)

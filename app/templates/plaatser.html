@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}Nocturo · Plaatsen{% endblock %}
+{% block content %}
+<p><a href="/beheer">← terug naar beheer</a></p>
+<h1>Plaatsen</h1>
+<p class="sub">Elk filmpje staat hier bij zijn eigen tekst. Er gaat niets online zonder jouw ja in het gesprek met Claude.</p>
+
+<section class="paneel">
+  <h2 style="margin-top:0">Accounts</h2>
+  {% if not sleutel %}
+    <p>De sleutel van Zernio staat nog niet in het kantoor. Claude vertelt je hoe dat moet.</p>
+  {% else %}
+    {% if fout %}<p class="hint">{{ fout }}</p>{% endif %}
+    {% for a in accounts %}
+      <p><b>{{ a.platform|capitalize }} @{{ a.naam }}</b>
+      <span class="st {{ 'akkoord' if a.goed else 'afgewezen' }}">{{ 'gekoppeld' if a.goed else 'opnieuw inloggen' }}</span></p>
+    {% else %}<p>Nog geen account gekoppeld.</p>{% endfor %}
+    <form method="post" action="/beheer/plaatsen/koppel/instagram"><button class="knop">Instagram koppelen</button></form>
+  {% endif %}
+</section>
+
+{% for x in filmpjes %}
+<section class="paneel" style="display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap">
+  <video src="{{ x.film }}" controls playsinline preload="metadata" style="width:170px;border-radius:8px;background:#000;aspect-ratio:9/16"></video>
+  <div style="flex:1;min-width:220px">
+    <h2 style="margin-top:0">{{ x.titel }}</h2>
+    <p><b>{{ x.platform }} @{{ x.account }}</b>
+    <span class="st {{ 'akkoord' if x.stand == 'geplaatst' else 'afgewezen' if x.stand in ('mislukt', 'onzeker', 'fout') else 'verstuurd' }}">{{ x.stand }}</span></p>
+    <p style="white-space:pre-line">{{ x.tekst }}</p>
+    {% if x.link.startswith('https://') %}<p><a href="{{ x.link }}" target="_blank" rel="noopener">Bekijk het op {{ x.platform }}</a></p>{% endif %}
+    {% if x.fout %}<p class="hint">{{ x.fout }}</p>{% endif %}
+  </div>
+</section>
+{% else %}<section class="paneel"><p>Er staat nog geen filmpje klaar.</p></section>{% endfor %}
+{% endblock %}
