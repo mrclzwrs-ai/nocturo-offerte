@@ -23,8 +23,15 @@
     <form method="post" action="/beheer/plaatsen/koppel/instagram" autocomplete="off">
       <label for="ig">Welk Instagram-account wil je koppelen?</label>
       <input id="ig" name="naam" value="{{ volgende }}" placeholder="gebruikersnaam" autocapitalize="off" autocorrect="off" spellcheck="false" style="width:100%;max-width:420px;box-sizing:border-box;margin:6px 0 10px;display:block">
-      <button class="knop">Instagram koppelen</button>
-      <p class="hint">Instagram vraagt je daarna om in te loggen met dit account, ook als er nog een ander account openstaat.</p>
+      <p style="margin:14px 0 6px"><b>Makkelijk: zonder wachtwoord</b></p>
+      <p class="hint" style="margin:0 0 8px">1. Open Instagram hier in de browser en kijk of het goede account open staat. Zo niet, tik op de drie streepjes en wissel van account. 2. Kom terug en tik op Koppelen.</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <a class="knop lijn" href="https://www.instagram.com/">1. Instagram openen</a>
+        <button class="knop" name="hoe" value="open">2. Koppelen</button>
+      </div>
+      <p style="margin:18px 0 6px"><b>Of: zelf inloggen met naam en wachtwoord</b></p>
+      <button class="knop lijn" name="hoe" value="wachtwoord">Inloggen en koppelen</button>
+      <p class="hint">Staat er een ander account open dan je hierboven invult, dan wordt er niets gekoppeld.</p>
     </form>
   {% endif %}
 </section>

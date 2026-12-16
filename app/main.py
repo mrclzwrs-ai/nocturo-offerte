@@ -1721,12 +1721,15 @@ def plaatser_los(request: Request, account: str = Form(""), naam: str = Form("")
 
 
 @app.post("/beheer/plaatsen/koppel/{platform}")
-def plaatser_koppel(platform: str, request: Request, naam: str = Form(""), db=Depends(get_db)):
+def plaatser_koppel(platform: str, request: Request, naam: str = Form(""), hoe: str = Form("open"), db=Depends(get_db)):
     need_admin(request, db)
+    if not naam.strip():
+        flash(request, "Vul eerst in welk account je wilt koppelen.", "fout")
+        return go("/beheer/plaatsen")
     if platform not in PL.KOPPELBAAR or not PL.sleutel_aanwezig():
         raise HTTPException(404)
     try:
-        return go(PL.koppel_link(platform, base_url(request) + "/beheer/plaatsen", naam))
+        return go(PL.koppel_link(platform, base_url(request) + "/beheer/plaatsen", naam, hoe == "wachtwoord"))
     except Exception as ex:
         PL.log(f"koppelen mislukt: {ex}")
         flash(request, "Koppelen lukt nu niet. Zeg het tegen Claude, die kan zien wat er misging.", "fout")

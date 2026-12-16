@@ -101,7 +101,7 @@ def test_paginas(z):
     assert k.get("/beheer/plaatsen").status_code == 404 and k.post("/beheer/plaatsen/koppel/instagram").status_code == 404
     b = inlog("baas@x.nl"); r = b.get("/beheer/plaatsen")
     assert r.status_code == 200 and "Tekst van film een" in r.text and "@sell.like.a.human" in r.text
-    r = b.post("/beheer/plaatsen/koppel/instagram", follow_redirects=False)
+    r = b.post("/beheer/plaatsen/koppel/instagram", data={"naam": "x"}, follow_redirects=False)
     assert r.status_code == 303 and r.headers["location"] == "https://instagram.com/oauth"
     assert b.get("/beheer").status_code == 200
     open("/tmp/pag.html", "w").write(b.get("/beheer/plaatsen").text)
@@ -122,7 +122,7 @@ def test_sleutelveld(z, monkeypatch, capsys):
     assert "Plak hier de sleutel" in b.get("/beheer/plaatsen").text
     assert "geen sleutel van Zernio" in b.post("/beheer/plaatsen/sleutel", data={"sleutel": "hallo"}).text and not PL.sleutel_aanwezig()
     r = b.post("/beheer/plaatsen/sleutel", data={"sleutel": f" {SL}\n"})
-    assert "staat erin en werkt" in r.text and "Instagram koppelen" in r.text and SL not in r.text
+    assert "staat erin en werkt" in r.text and "Welk Instagram-account" in r.text and SL not in r.text
     assert PL.sleutel() == SL and PL._kop()["Authorization"] == "Bearer " + SL
     with SessionLocal() as db: assert SL not in db.get(PL.Instelling, "zernio").waarde
     assert SL not in capsys.readouterr().out
@@ -160,10 +160,12 @@ def test_zelf_kiezen_welk_account(z, monkeypatch):
         db.add(Company(email="baas@x.nl", name="b", password_hash=M.hash_pw("geheim1234"))); db.commit()
     b = TestClient(M.app); b.post("/login", data={"email": "baas@x.nl", "password": "geheim1234"})
     assert 'value="sell.like.a.human"' in b.get("/beheer/plaatsen").text
-    b.post("/beheer/plaatsen/koppel/instagram", data={"naam": "@Sell.Like.A.Human "}, follow_redirects=False)
+    b.post("/beheer/plaatsen/koppel/instagram", data={"naam": "@Sell.Like.A.Human ", "hoe": "wachtwoord"}, follow_redirects=False)
     assert gevraagd[-1]["forceReauth"] == "true" and gevraagd[-1]["expectedUsername"] == "sell.like.a.human"
-    b.post("/beheer/plaatsen/koppel/instagram", data={"naam": ""}, follow_redirects=False)
-    assert gevraagd[-1]["forceReauth"] == "true" and "expectedUsername" not in gevraagd[-1]
+    b.post("/beheer/plaatsen/koppel/instagram", data={"naam": "sell.like.a.human", "hoe": "open"}, follow_redirects=False)
+    assert "forceReauth" not in gevraagd[-1] and gevraagd[-1]["expectedUsername"] == "sell.like.a.human"
+    n = len(gevraagd); b.post("/beheer/plaatsen/koppel/instagram", data={"naam": " "}, follow_redirects=False)
+    assert len(gevraagd) == n
     r = b.get("/beheer/plaatsen?error=account_mismatch&platform=instagram")
     assert "ander account" in r.text and "error=" not in str(r.url)
     assert "@sell.like.a.human is gekoppeld" in b.get("/beheer/plaatsen?connected=instagram&username=sell.like.a.human").text
