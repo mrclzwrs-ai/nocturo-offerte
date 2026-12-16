@@ -20,7 +20,12 @@
       <p><b>{{ a.platform|capitalize }} @{{ a.naam }}</b>
       <span class="st {{ 'akkoord' if a.goed else 'afgewezen' }}">{{ 'gekoppeld' if a.goed else 'opnieuw inloggen' }}</span></p>
     {% else %}<p>Nog geen account gekoppeld.</p>{% endfor %}
-    <form method="post" action="/beheer/plaatsen/koppel/instagram"><button class="knop">Instagram koppelen</button></form>
+    <form method="post" action="/beheer/plaatsen/koppel/instagram" autocomplete="off">
+      <label for="ig">Welk Instagram-account wil je koppelen?</label>
+      <input id="ig" name="naam" value="{{ volgende }}" placeholder="gebruikersnaam" autocapitalize="off" autocorrect="off" spellcheck="false" style="width:100%;max-width:420px;box-sizing:border-box;margin:6px 0 10px;display:block">
+      <button class="knop">Instagram koppelen</button>
+      <p class="hint">Instagram vraagt je daarna om in te loggen met dit account, ook als er nog een ander account openstaat.</p>
+    </form>
   {% endif %}
 </section>
 

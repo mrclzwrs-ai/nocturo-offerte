@@ -1675,6 +1675,10 @@ def admin_page(request: Request, db=Depends(get_db)):
 @app.get("/beheer/plaatsen", response_class=HTMLResponse)
 def plaatser_pagina(request: Request, db=Depends(get_db)):
     c = need_admin(request, db)
+    tekst, soort = PL.koppel_melding(request.query_params)
+    if tekst:       # terug van het inloggen: melding laten zien en het adres weer schoon maken
+        flash(request, tekst, soort)
+        return go("/beheer/plaatsen")
     lijst, alles, filmpjes, fout = [], [], [], ""
     if PL.sleutel_aanwezig():
         try:
@@ -1688,7 +1692,9 @@ def plaatser_pagina(request: Request, db=Depends(get_db)):
     except Exception as ex:
         PL.log(f"plan lezen mislukt: {ex}")
     return render(request, "plaatser.html", c, c.lang, sleutel=PL.sleutel_aanwezig(), accounts=lijst,
-                  alles=alles, filmpjes=filmpjes, fout=fout)
+                  alles=alles, filmpjes=filmpjes, fout=fout,
+                  volgende=next((f["account"] for f in filmpjes if f["platform"] == "Instagram"
+                                 and f["account"] not in [x["naam"] for x in lijst]), ""))
 
 
 @app.post("/beheer/plaatsen/sleutel")
@@ -1715,12 +1721,12 @@ def plaatser_los(request: Request, account: str = Form(""), naam: str = Form("")
 
 
 @app.post("/beheer/plaatsen/koppel/{platform}")
-def plaatser_koppel(platform: str, request: Request, db=Depends(get_db)):
+def plaatser_koppel(platform: str, request: Request, naam: str = Form(""), db=Depends(get_db)):
     need_admin(request, db)
     if platform not in PL.KOPPELBAAR or not PL.sleutel_aanwezig():
         raise HTTPException(404)
     try:
-        return go(PL.koppel_link(platform, base_url(request) + "/beheer/plaatsen"))
+        return go(PL.koppel_link(platform, base_url(request) + "/beheer/plaatsen", naam))
     except Exception as ex:
         PL.log(f"koppelen mislukt: {ex}")
         flash(request, "Koppelen lukt nu niet. Zeg het tegen Claude, die kan zien wat er misging.", "fout")

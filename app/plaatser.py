@@ -179,12 +179,32 @@ def _goed(a: dict) -> bool:
     return not (a.get("needsReconnection") or a.get("needsReconnect") or a.get("isActive") is False)
 
 
-def koppel_link(platform: str, terug: str) -> str:
-    d = _haal(f"/connect/{platform}", profileId=profiel_id(), redirect_url=terug)
+def koppel_link(platform: str, terug: str, naam: str = "") -> str:
+    """De inlogpagina. Instagram vraagt altijd opnieuw om in te loggen (anders pakt hij het account dat toevallig
+    nog in die browser is ingelogd), en een ander account dan het gevraagde wordt geweigerd."""
+    extra = {"forceReauth": "true"} if platform == "instagram" else {}
+    if _naam(naam):
+        extra["expectedUsername"] = _naam(naam)
+    d = _haal(f"/connect/{platform}", profileId=profiel_id(), redirect_url=terug, **extra)
     url = str(d.get("authUrl") or d.get("url") or "")
     if not url.startswith("https://"):
         raise RuntimeError("Zernio gaf geen inlogpagina terug")
     return url
+
+
+def koppel_melding(q) -> tuple:
+    """(tekst, soort) bij terugkomst van het inloggen, of ("", "") als er niets te melden is."""
+    if q.get("error"):
+        log(f"koppelen niet gelukt: {q.get('platform', '')} | {q.get('error')} | {str(q.get('error_message') or '')[:200]}")
+        if q.get("error") == "account_mismatch":
+            return "Je logde in met een ander account dan je had ingevuld. Er is niets gekoppeld. Probeer het nog eens.", "fout"
+        if q.get("error") == "oauth_denied":
+            return "Er is geen toestemming gegeven, dus er is niets gekoppeld.", "fout"
+        return "Koppelen is niet gelukt. Zeg het tegen Claude, die kan zien wat er misging.", "fout"
+    if q.get("connected"):
+        log(f"gekoppeld: {q.get('connected')} @{_naam(q.get('username'))}")
+        return f"@{_naam(q.get('username'))} is gekoppeld." if q.get("username") else "Het account is gekoppeld.", "ok"
+    return "", ""
 
 
 def _naam(x) -> str:

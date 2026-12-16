@@ -149,3 +149,21 @@ def test_lijst_en_loskoppelen(z, monkeypatch):
     b.post("/beheer/plaatsen/los", data={"account": "a2", "naam": "rhtnk"}); assert not weg
     r = b.post("/beheer/plaatsen/los", data={"account": "a1", "naam": "rhtnk"})
     assert weg == [PL.BASIS + "/accounts/a1"] and "@rhtnk is losgekoppeld" in r.text
+
+def test_zelf_kiezen_welk_account(z, monkeypatch):
+    from starlette.testclient import TestClient
+    gevraagd = []
+    echt = PL.requests.get
+    monkeypatch.setattr(PL.requests, "get", lambda url, **k: (gevraagd.append(k.get("params")) if "/connect/" in url else None, echt(url, **k))[1])
+    z.accs = z.accs[:1]
+    with SessionLocal() as db:
+        db.add(Company(email="baas@x.nl", name="b", password_hash=M.hash_pw("geheim1234"))); db.commit()
+    b = TestClient(M.app); b.post("/login", data={"email": "baas@x.nl", "password": "geheim1234"})
+    assert 'value="sell.like.a.human"' in b.get("/beheer/plaatsen").text
+    b.post("/beheer/plaatsen/koppel/instagram", data={"naam": "@Sell.Like.A.Human "}, follow_redirects=False)
+    assert gevraagd[-1]["forceReauth"] == "true" and gevraagd[-1]["expectedUsername"] == "sell.like.a.human"
+    b.post("/beheer/plaatsen/koppel/instagram", data={"naam": ""}, follow_redirects=False)
+    assert gevraagd[-1]["forceReauth"] == "true" and "expectedUsername" not in gevraagd[-1]
+    r = b.get("/beheer/plaatsen?error=account_mismatch&platform=instagram")
+    assert "ander account" in r.text and "error=" not in str(r.url)
+    assert "@sell.like.a.human is gekoppeld" in b.get("/beheer/plaatsen?connected=instagram&username=sell.like.a.human").text
