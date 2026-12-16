@@ -37,4 +37,20 @@
   </div>
 </section>
 {% else %}<section class="paneel"><p>Er staat nog geen filmpje klaar.</p></section>{% endfor %}
+{% if alles %}
+<section class="paneel">
+  <h2 style="margin-top:0">Alles wat aan Zernio hangt ({{ alles|length }})</h2>
+  <p class="hint">Ook de accounts van winkels die ShopReels gebruiken. De eerste 2 zijn gratis, daarna kost elk account ongeveer $6 per maand plus btw.</p>
+  {% for a in alles %}
+  <div style="display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;border-top:1px solid rgba(0,0,0,.08);padding:12px 0">
+    <div><b>{{ a.platform|capitalize }} @{{ a.naam }}</b>
+      {% if not a.goed %}<span class="st afgewezen">opnieuw inloggen</span>{% endif %}<br>
+      <span class="hint">van {{ a.van or 'onbekend' }}{% if a.sinds %} · sinds {{ a.sinds }}{% endif %}</span></div>
+    <form method="post" action="/beheer/plaatsen/los" data-naam="{{ a.naam }}" onsubmit="return confirm('@' + this.dataset.naam + ' loskoppelen? Dan kan er niets meer op geplaatst worden, tot iemand opnieuw inlogt.')">
+      <input type="hidden" name="account" value="{{ a.id }}"><input type="hidden" name="naam" value="{{ a.naam }}">
+      <button class="knop klein lijn">Loskoppelen</button></form>
+  </div>
+  {% endfor %}
+</section>
+{% endif %}
 {% endblock %}

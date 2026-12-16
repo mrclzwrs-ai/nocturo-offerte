@@ -109,7 +109,7 @@ def sleutel_bewaren(nieuw: str) -> str:
 def log_accounts():
     try:
         log("gekoppeld bij Zernio: " + (", ".join(
-            f"{a['platform']} @{a['naam']}{'' if a['goed'] else ' (opnieuw inloggen)'}" for a in alle_accounts()) or "niets"))
+            f"{a['platform']} @{a['naam']} [{a['van'] or '?'}, sinds {a['sinds'] or '?'}]{'' if a['goed'] else ' (opnieuw inloggen)'}" for a in alle_accounts()) or "niets"))
     except Exception as ex:
         log(f"accounts opvragen mislukt: {ex}")
 
@@ -152,8 +152,27 @@ def accounts() -> list:
 
 def alle_accounts() -> list:
     """Alles wat aan deze Zernio hangt (ook van ShopReels), om te zien wat een extra account kost."""
-    return [{"platform": a.get("platform") or "", "naam": _naam(a.get("username")), "goed": _goed(a)}
-            for a in _haal("/accounts").get("accounts") or []]
+    namen = {_id(p): str(p.get("name") or "") for p in _haal("/profiles").get("profiles") or []}
+    uit = []
+    for a in _haal("/accounts").get("accounts") or []:
+        vak = a.get("profileId") or a.get("profile") or ""
+        van = (str(vak.get("name") or "") or namen.get(_id(vak), "")) if isinstance(vak, dict) else namen.get(str(vak), "")
+        uit.append({"id": _id(a), "platform": a.get("platform") or "", "naam": _naam(a.get("username")), "goed": _goed(a),
+                    "van": van, "sinds": str(a.get("connectedAt") or a.get("createdAt") or "")[:10]})
+    return uit
+
+
+def loskoppelen(account_id: str, naam: str) -> str:
+    """Haalt één account bij Zernio weg. De naam moet kloppen met het id, anders gebeurt er niets."""
+    a = next((x for x in alle_accounts() if x["id"] == account_id), None)
+    if not a or a["naam"] != _naam(naam):
+        return "Dit account staat niet meer in de lijst."
+    r = requests.delete(f"{BASIS}/accounts/{account_id}", headers=_kop(), timeout=30)
+    if r.status_code >= 400:
+        log(f"loskoppelen mislukt: {a['platform']} @{a['naam']} | Zernio {r.status_code}: {r.text[:200]}")
+        return "Loskoppelen lukte niet. Zeg het tegen Claude, die kan zien wat er misging."
+    log(f"losgekoppeld: {a['platform']} @{a['naam']} (van {a['van'] or '?'})")
+    return ""
 
 
 def _goed(a: dict) -> bool:

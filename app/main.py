@@ -1675,10 +1675,11 @@ def admin_page(request: Request, db=Depends(get_db)):
 @app.get("/beheer/plaatsen", response_class=HTMLResponse)
 def plaatser_pagina(request: Request, db=Depends(get_db)):
     c = need_admin(request, db)
-    lijst, filmpjes, fout = [], [], ""
+    lijst, alles, filmpjes, fout = [], [], [], ""
     if PL.sleutel_aanwezig():
         try:
             lijst = PL.accounts()
+            alles = PL.alle_accounts()
         except Exception as ex:
             PL.log(f"accounts opvragen mislukt: {ex}")
             fout = "Zernio geeft nu geen antwoord. Probeer het zo nog eens."
@@ -1687,7 +1688,7 @@ def plaatser_pagina(request: Request, db=Depends(get_db)):
     except Exception as ex:
         PL.log(f"plan lezen mislukt: {ex}")
     return render(request, "plaatser.html", c, c.lang, sleutel=PL.sleutel_aanwezig(), accounts=lijst,
-                  filmpjes=filmpjes, fout=fout)
+                  alles=alles, filmpjes=filmpjes, fout=fout)
 
 
 @app.post("/beheer/plaatsen/sleutel")
@@ -1698,6 +1699,18 @@ def plaatser_sleutel(request: Request, sleutel: str = Form(""), db=Depends(get_d
         flash(request, fout, "fout")
     else:
         flash(request, "De sleutel staat erin en werkt.")
+    return go("/beheer/plaatsen")
+
+
+@app.post("/beheer/plaatsen/los")
+def plaatser_los(request: Request, account: str = Form(""), naam: str = Form(""), db=Depends(get_db)):
+    need_admin(request, db)
+    try:
+        fout = PL.loskoppelen(account, naam)
+    except Exception as ex:
+        PL.log(f"loskoppelen mislukt: {ex}")
+        fout = "Zernio geeft nu geen antwoord. Probeer het zo nog eens."
+    flash(request, fout or f"@{naam} is losgekoppeld.", "fout" if fout else "ok")
     return go("/beheer/plaatsen")
 
 

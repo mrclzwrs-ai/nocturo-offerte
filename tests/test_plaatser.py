@@ -131,3 +131,21 @@ def test_afgekeurde_sleutel_niet_bewaard(z, monkeypatch):
     monkeypatch.delenv("ZERNIO_API_KEY")
     monkeypatch.setattr(PL.requests, "get", lambda *a, **k: R(401, {}))
     assert "herkent" in PL.sleutel_bewaren(SL) and not PL.sleutel_aanwezig()
+
+def test_lijst_en_loskoppelen(z, monkeypatch):
+    from starlette.testclient import TestClient
+    z.accs = [{"_id": "a1", "platform": "tiktok", "username": "rhtnk", "profileId": "pr", "createdAt": "2026-10-04T10:00:00Z"},
+              {"_id": "a2", "platform": "instagram", "username": "klant", "profileId": {"_id": "q", "name": "klant.myshopify.com"}}]
+    weg = []
+    monkeypatch.setattr(PL.requests, "delete", lambda url, **k: weg.append(url) or R(200, {}))
+    with SessionLocal() as db:
+        for m in ("baas@x.nl", "klant@x.nl"): db.add(Company(email=m, name=m, password_hash=M.hash_pw("geheim1234")))
+        db.commit()
+    def inlog(m):
+        c = TestClient(M.app); c.post("/login", data={"email": m, "password": "geheim1234"}); return c
+    b = inlog("baas@x.nl"); t = b.get("/beheer/plaatsen").text
+    assert "klant.myshopify.com" in t and "sinds 2026-10-04" in t and "hangt (2)" in t
+    assert inlog("klant@x.nl").post("/beheer/plaatsen/los", data={"account": "a1", "naam": "rhtnk"}).status_code == 404
+    b.post("/beheer/plaatsen/los", data={"account": "a2", "naam": "rhtnk"}); assert not weg
+    r = b.post("/beheer/plaatsen/los", data={"account": "a1", "naam": "rhtnk"})
+    assert weg == [PL.BASIS + "/accounts/a1"] and "@rhtnk is losgekoppeld" in r.text
