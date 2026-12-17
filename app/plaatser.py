@@ -24,12 +24,13 @@ from sqlalchemy.exc import IntegrityError
 
 from .models import Base, SessionLocal
 
-BASIS = "https://zernio.com/api/v1"
+BASIS = "https://api.zernio.com/v2"
 PLAN_URL = os.environ.get("PLAATSPLAN_URL", "https://raw.githubusercontent.com/mrclzwrs-ai/nocturo-offerte/plaatsplan/plaatsplan.json")
 PROFIEL = "nocturo-kantoor"
 PLATFORMS = {"instagram": "Instagram", "tiktok": "TikTok"}
 KOPPELBAAR = {"instagram"}      # TikTok komt erbij als Instagram goed loopt
 ELKE = 120                      # seconden tussen twee rondes
+WACHT = 2                       # seconden tussen twee keer navragen of een klus bij Zernio klaar is
 MAX_HASHTAGS = 5
 _laatste_log = {}
 
@@ -118,33 +119,61 @@ def _kop(extra=None) -> dict:
     return {"Authorization": f"Bearer {sleutel()}", "Accept": "application/json", **(extra or {})}
 
 
+def _eenmalig() -> dict:
+    """Versie 2 van Zernio eist bij maken en weghalen een eigen nummer per verzoek."""
+    return {"Idempotency-Key": str(uuid.uuid4())}
+
+
+def _fout(r) -> str:
+    """De foutmelding van Zernio: code en uitleg."""
+    try:
+        e = r.json().get("error")
+    except (ValueError, AttributeError):
+        e = None
+    uitleg = f"{e.get('code', '')}: {e.get('message', '')}" if isinstance(e, dict) else r.text
+    return f"Zernio {r.status_code}: {uitleg}"[:300]
+
+
 def _haal(pad: str, **params) -> dict:
     r = requests.get(BASIS + pad, headers=_kop(), params=params, timeout=30)
     if r.status_code >= 400:
-        raise RuntimeError(f"Zernio {r.status_code}: {r.text[:300]}")
+        raise RuntimeError(_fout(r))
     return r.json()
 
 
+def _lijst(pad: str, **params) -> list:
+    """Alle regels van een lijst; Zernio geeft er hoogstens 100 per keer."""
+    uit, verder = [], {}
+    for _ in range(50):
+        d = _haal(pad, limit=100, **params, **verder)
+        uit += d.get("data") or []
+        blad = d.get("pagination") or {}
+        if not blad.get("hasMore") or not blad.get("nextCursor"):
+            return uit
+        verder = {"cursor": blad["nextCursor"]}
+    raise RuntimeError(f"Zernio: de lijst {pad} houdt niet op")
+
+
 def _id(d) -> str:
-    return str((d or {}).get("_id") or (d or {}).get("id") or "")
+    return str((d or {}).get("id") or "")
 
 
 # ---------- accounts ----------
 def profiel_id() -> str:
     """Het eigen vakje van het kantoor bij Zernio, los van de ShopReels-winkels."""
-    for p in _haal("/profiles").get("profiles") or []:
+    for p in _lijst("/profiles"):
         if p.get("name") == PROFIEL:
             return _id(p)
-    r = requests.post(BASIS + "/profiles", headers=_kop(), json={"name": PROFIEL}, timeout=30)
+    r = requests.post(BASIS + "/profiles", headers=_kop(_eenmalig()), json={"name": PROFIEL}, timeout=30)
     d = r.json() if r.content else {}
-    pid = (d.get("details") or {}).get("existingProfileId") if r.status_code == 409 else _id(d.get("profile") or d)
+    pid = ((d.get("error") or {}).get("details") or {}).get("existingProfileId") if r.status_code == 409 else _id(d)
     if not pid:
         raise RuntimeError(f"Zernio gaf geen profiel terug ({r.status_code})")
     return str(pid)
 
 
 def accounts() -> list:
-    lijst = _haal("/accounts", profileId=profiel_id()).get("accounts") or []
+    lijst = _lijst("/accounts", profileId=profiel_id())
     return [{"id": _id(a), "platform": a.get("platform") or "", "naam": _naam(a.get("username")),
              "goed": _goed(a)}
             for a in lijst if _id(a)]
@@ -152,14 +181,10 @@ def accounts() -> list:
 
 def alle_accounts() -> list:
     """Alles wat aan deze Zernio hangt (ook van ShopReels), om te zien wat een extra account kost."""
-    namen = {_id(p): str(p.get("name") or "") for p in _haal("/profiles").get("profiles") or []}
-    uit = []
-    for a in _haal("/accounts").get("accounts") or []:
-        vak = a.get("profileId") or a.get("profile") or ""
-        van = (str(vak.get("name") or "") or namen.get(_id(vak), "")) if isinstance(vak, dict) else namen.get(str(vak), "")
-        uit.append({"id": _id(a), "platform": a.get("platform") or "", "naam": _naam(a.get("username")), "goed": _goed(a),
-                    "van": van, "sinds": str(a.get("connectedAt") or a.get("createdAt") or "")[:10]})
-    return uit
+    namen = {_id(p): str(p.get("name") or "") for p in _lijst("/profiles")}
+    return [{"id": _id(a), "platform": a.get("platform") or "", "naam": _naam(a.get("username")), "goed": _goed(a),
+             "van": namen.get(str(a.get("profileId") or ""), ""), "sinds": str(a.get("createdAt") or "")[:10]}
+            for a in _lijst("/accounts")]
 
 
 def loskoppelen(account_id: str, naam: str) -> str:
@@ -167,26 +192,47 @@ def loskoppelen(account_id: str, naam: str) -> str:
     a = next((x for x in alle_accounts() if x["id"] == account_id), None)
     if not a or a["naam"] != _naam(naam):
         return "Dit account staat niet meer in de lijst."
-    r = requests.delete(f"{BASIS}/accounts/{account_id}", headers=_kop(), timeout=30)
-    if r.status_code >= 400:
-        log(f"loskoppelen mislukt: {a['platform']} @{a['naam']} | Zernio {r.status_code}: {r.text[:200]}")
+    r = requests.delete(f"{BASIS}/accounts/{account_id}", headers=_kop(_eenmalig()), timeout=30)
+    fout = _fout(r) if r.status_code >= 400 else _klus_fout(r.json())
+    if fout:
+        log(f"loskoppelen mislukt: {a['platform']} @{a['naam']} | {fout}")
         return "Loskoppelen lukte niet. Zeg het tegen Claude, die kan zien wat er misging."
     log(f"losgekoppeld: {a['platform']} @{a['naam']} (van {a['van'] or '?'})")
     return ""
 
 
+def _klus_fout(klus: dict) -> str:
+    """Loskoppelen is bij Zernio een klus die nog even doorloopt. Wacht kort op de uitslag; leeg als het goed is.
+    Duurt het langer, dan maakt Zernio hem zelf af."""
+    for _ in range(10):
+        if klus.get("status") == "succeeded":
+            return ""
+        if klus.get("status") == "failed":
+            return "; ".join(str(e.get("message") or "") for e in klus.get("errors") or [])[:300] or "mislukt"
+        time.sleep(WACHT)
+        klus = _haal(f"/jobs/{klus['id']}")
+    return ""
+
+
 def _goed(a: dict) -> bool:
-    return not (a.get("needsReconnection") or a.get("needsReconnect") or a.get("isActive") is False)
+    """Kan er nu op geplaatst worden?"""
+    return a.get("status") == "connected" and a.get("isEnabled") is not False and not a.get("needsReconnection")
 
 
 def koppel_link(platform: str, terug: str, naam: str = "", opnieuw: bool = False) -> str:
     """De inlogpagina. Gewoon: het account dat in deze browser open staat, zonder wachtwoord. opnieuw=True:
     Instagram vraagt naam en wachtwoord. Een ander account dan het gevraagde wordt in beide gevallen geweigerd."""
-    extra = {"forceReauth": "true"} if platform == "instagram" and opnieuw else {}
+    extra = {"forceReauth": True} if platform == "instagram" and opnieuw else {}
     if _naam(naam):
         extra["expectedUsername"] = _naam(naam)
-    d = _haal(f"/connect/{platform}", profileId=profiel_id(), redirect_url=terug, **extra)
-    url = str(d.get("authUrl") or d.get("url") or "")
+    r = requests.post(BASIS + "/connections", headers=_kop(), timeout=30,
+                      json={"platform": platform, "profileId": profiel_id(), "redirectUrl": terug, **extra})
+    if r.status_code >= 400:
+        raise RuntimeError(_fout(r))
+    d = r.json()
+    if d.get("status") == "connected":      # Zernio had de toestemming nog: er is geen inlogpagina nodig
+        return terug + "?connected=" + platform
+    url = str(d.get("authUrl") or "")
     if not url.startswith("https://"):
         raise RuntimeError("Zernio gaf geen inlogpagina terug")
     return url
@@ -272,20 +318,21 @@ def _verstuur(item: dict, account_id: str) -> dict:
     except ValueError:
         d = {}
     if r.status_code >= 500 or r.status_code == 409:
-        raise Onzeker(f"Zernio {r.status_code}: {r.text[:300]}")
+        raise Onzeker(_fout(r))
     if r.status_code >= 400:
-        return {"status": "mislukt", "fout": f"Zernio {r.status_code}: {r.text[:300]}"}
-    return _uitslag(d.get("post") or {}, str(d.get("error") or ""))
+        return {"status": "mislukt", "fout": _fout(r)}
+    # versie 2 antwoordt meteen (202) en plaatst daarna: de uitslag komt bij het navragen
+    return _uitslag(d)
 
 
-def _uitslag(post: dict, fout: str = "") -> dict:
+def _uitslag(post: dict) -> dict:
     deel = (post.get("platforms") or [{}])[0] or {}
     uit = {"post_id": _id(post), "link": str(deel.get("platformPostUrl") or ""), "fout": ""}
     staat = deel.get("status") or post.get("status")
     if staat == "published":
         return {**uit, "status": "geplaatst"}
     if staat in ("failed", "cancelled"):
-        return {**uit, "status": "mislukt", "fout": str(deel.get("errorMessage") or fout or "mislukt")[:500]}
+        return {**uit, "status": "mislukt", "fout": str((deel.get("error") or {}).get("message") or "mislukt")[:500]}
     # nog bezig, of Zernio probeert het zelf nog eens: later navragen, niet opnieuw versturen
     return {**uit, "status": "bezig" if uit["post_id"] else "onzeker", "fout": f"stand bij Zernio: {staat}"}
 
@@ -306,7 +353,7 @@ def navragen(db):
             if oud > 900:       # het kantoor is herstart midden in het versturen
                 _bewaar(db, p, {"status": "onzeker", "fout": "onderbroken tijdens het versturen; eerst op het account kijken"})
             continue
-        uit = _uitslag(_haal(f"/posts/{p.post_id}").get("post") or {})
+        uit = _uitslag(_haal(f"/posts/{p.post_id}"))
         if uit["status"] in ("geplaatst", "mislukt"):
             _bewaar(db, p, uit)
 
