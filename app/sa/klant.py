@@ -178,6 +178,15 @@ def eigen_proef() -> bool:
     return os.environ.get("SA_EIGEN_ECHT", "").strip() != "1"
 
 
+EIGEN_PAUZE_TOT = "2027-01-04"   # Marcel, 22 dec 2026: brieven stil tijdens de feestdagen, daarna vanzelf weer verder
+
+
+def eigen_pauze() -> bool:
+    """Staan Marcels eigen brieven stil? Datum kan op de server anders gezet worden met SA_EIGEN_PAUZE_TOT."""
+    tot = os.environ.get("SA_EIGEN_PAUZE_TOT", "").strip() or EIGEN_PAUZE_TOT
+    return datetime.utcnow().strftime("%Y-%m-%d") < tot
+
+
 def eigen_profiel_klaarzetten():
     """Zet het Search & Analyze-profiel van de beheerder klaar als dat nog leeg is (raakt niets aan wat er al staat)."""
     if not admin_email():
@@ -206,7 +215,7 @@ def eigen_profiel_klaarzetten():
             p.smtp_port = sm[3]
         p.aan = True
         db.commit()
-        print(f"S&A eigen profiel klaar (bedrijf {c.id}, proef={eigen_proef()}, servermail={'ja' if sm else 'nee'})", flush=True)
+        print(f"S&A eigen profiel klaar (bedrijf {c.id}, proef={eigen_proef()}, pauze={eigen_pauze()}, servermail={'ja' if sm else 'nee'})", flush=True)
 
 
 def _log(*args):
@@ -237,6 +246,9 @@ def ronde(company_id, zoek=None, ai=None, verstuur=None, log=_log):
             eigen = is_eigen(company_id)
             sm = server_mail() if (eigen and p and not p.smtp_pass) else None
             if not p or not p.smtp_user or not (p.smtp_pass or sm) or not p.aanbod:
+                return
+            if eigen and eigen_pauze():
+                log("S&A eigen ronde overgeslagen: pauze tot", os.environ.get("SA_EIGEN_PAUZE_TOT", "").strip() or EIGEN_PAUZE_TOT)
                 return
             proef = eigen and eigen_proef()
             p.laatste_ronde = datetime.utcnow()
