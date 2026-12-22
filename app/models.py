@@ -284,6 +284,9 @@ class Video(Base):
     clip_sec = Column(Float, default=0.0)         # lengte van het eigen filmpje in seconden (max 30)
     winkel = Column(String(255), default="")      # naam van de winkel in het filmpje
     site = Column(String(255), default="")        # website in het filmpje
+    eigen_tekst = Column(Text, default="")        # eigen tekst voor de stem; leeg = het kantoor schrijft hem
+    slot = Column(Text, default="")               # json: slotzin, regels, knop (eindscherm van de extra stijlen)
+    plan_id = Column(String(120), default="")     # gemaakt via het filmplan (app/filmplan.py)
     onderaan = Column(String(10), default="")     # onderste regel: "naam", "site" of leeg (het kantoor kiest)
     media_tokens = Column(Text, default="")      # komma-gescheiden
     voiceover = Column(Text, default="")
@@ -330,6 +333,10 @@ def init_db():
                 con.execute(_sql("ALTER TABLE nocturo_video ADD COLUMN IF NOT EXISTS clip VARCHAR(255) DEFAULT ''"))
                 con.execute(_sql("ALTER TABLE nocturo_video ADD COLUMN IF NOT EXISTS clip_sec FLOAT DEFAULT 0"))
                 con.execute(_sql("ALTER TABLE nocturo_video ADD COLUMN IF NOT EXISTS onderaan VARCHAR(10) DEFAULT ''"))
+                con.execute(_sql("ALTER TABLE nocturo_video ADD COLUMN IF NOT EXISTS eigen_tekst TEXT DEFAULT ''"))
+                con.execute(_sql("ALTER TABLE nocturo_video ADD COLUMN IF NOT EXISTS slot TEXT DEFAULT ''"))
+                con.execute(_sql("ALTER TABLE nocturo_video ADD COLUMN IF NOT EXISTS plan_id VARCHAR(120) DEFAULT ''"))
+                con.execute(_sql("CREATE UNIQUE INDEX IF NOT EXISTS nocturo_video_plan_uniek ON nocturo_video (plan_id) WHERE plan_id <> ''"))
                 con.execute(_sql("ALTER TABLE nocturo_video ADD COLUMN IF NOT EXISTS teksten TEXT DEFAULT ''"))
                 con.execute(_sql("ALTER TABLE nocturo_klant ADD COLUMN IF NOT EXISTS doeltaal VARCHAR(5) DEFAULT ''"))
                 con.execute(_sql("ALTER TABLE nocturo_klant ADD COLUMN IF NOT EXISTS kanalen TEXT DEFAULT ''"))

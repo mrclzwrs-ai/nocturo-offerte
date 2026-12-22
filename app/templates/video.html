@@ -102,13 +102,23 @@
 
     <div class="veld"><label>{{ K('v_style') }}</label>
       <div class="stijlkeus">
-        {% for key in ['foto', 'luxe', 'licht'] %}
+        {% for key in stijlen %}
         <label class="stijl"><input type="radio" name="stijl" value="{{ key }}" {{ 'checked' if key == ((keus.stijl if keus else '') or 'foto') }}>
           <span class="stijl-vlak stijl-{{ key }}"><b>{{ K('st_' ~ key) }}</b><small>{{ K('st_' ~ key ~ '_uitleg') }}</small></span></label>
         {% endfor %}
       </div>
       <div class="hint">{{ K('v_length_hint') }}</div>
     </div>
+    <details class="veld" id="zelftekst"><summary style="cursor:pointer;font-weight:700">{{ K('v_zelf') }}</summary>
+      <div class="veld" style="margin-top:12px"><label>{{ K('v_eigen_tekst') }}</label><textarea name="eigen_tekst" rows="4" maxlength="900"></textarea>
+        <div class="hint">{{ K('v_eigen_tekst_uitleg') }}</div></div>
+      <div class="veld"><label>{{ K('v_slotzin') }}</label><input name="slotzin" maxlength="300"></div>
+      {% if stijlen|length > 3 %}
+      <div class="veld"><label>{{ K('v_regels') }}</label><textarea name="regels" rows="3" maxlength="300"></textarea></div>
+      <div class="veld"><label>{{ K('v_knop') }}</label><input name="knop" maxlength="40">
+        <div class="hint">{{ K('v_eindscherm_uitleg') }}</div></div>
+      {% endif %}
+    </details>
     <div class="veld"><label>{{ K('v_voice') }}</label>
       <div class="stemkeus">
         {% for key in ['', 'man', 'jong', 'vrouw'] + (['eigen'] if eigen_sinds else []) %}

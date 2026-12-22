@@ -60,6 +60,8 @@ def _startup():
         print("Klanten herstarten mislukt:", ex)
     LB.start_dagelijks()
     PL.start()
+    from . import filmplan as FP
+    FP.start()
     VA.start_kloon_opruimer()
     try:
         SA.eigen_profiel_klaarzetten()
@@ -829,7 +831,7 @@ def video_page(request: Request, db=Depends(get_db)):
     eigen = db.query(EigenStem.created_at).filter(EigenStem.company_id == c.id).first() if VA.eigen_stem_aan() else None
     if keus["stem"] == VA.EIGEN and not eigen:
         keus["stem"] = ""
-    return render(request, "video.html", c, lang, videos=videos, actief=actief, over=over, limiet=limiet, vooraf=vooraf, keus=keus, muziek=VA.MUZIEK,
+    return render(request, "video.html", c, lang, videos=videos, actief=actief, over=over, limiet=limiet, vooraf=vooraf, keus=keus, muziek=VA.MUZIEK, stijlen=VA.stijlen(),
                   eigen_aan=VA.eigen_stem_aan(), eigen_sinds=(date_str(eigen[0], lang) if eigen else ""),
                   bezig=bezig, bezig_id=bezig_id, va_klaar=VA.klaar(), plus=video_plus(db, c), echt_kost=VA.ECHT_KOST,
                   zaal=_zaal_info(db, videos, lang) if bezig else None,
@@ -838,7 +840,7 @@ def video_page(request: Request, db=Depends(get_db)):
 
 @app.post("/video/nieuw")
 async def video_nieuw(request: Request, title: str = Form(...), price: str = Form("0"), description: str = Form(""),
-                      vlang: str = Form("nl"), stijl: str = Form("foto"), muziek: str = Form(""), stem: str = Form(""), winkel: str = Form(""), site: str = Form(""), onderaan: str = Form(""), soort: str = Form("gewoon"), beweging: str = Form(""), fotos: list[UploadFile] = File(default=[]),
+                      vlang: str = Form("nl"), stijl: str = Form("foto"), muziek: str = Form(""), stem: str = Form(""), winkel: str = Form(""), site: str = Form(""), onderaan: str = Form(""), soort: str = Form("gewoon"), beweging: str = Form(""), eigen_tekst: str = Form(""), slotzin: str = Form(""), regels: str = Form(""), knop: str = Form(""), fotos: list[UploadFile] = File(default=[]),
                       clip: UploadFile | None = File(None), db=Depends(get_db)):
     c, lang = company_ctx(request, db)
     if c.is_demo:
@@ -901,7 +903,8 @@ async def video_nieuw(request: Request, title: str = Form(...), price: str = For
         prijs = 0.0
     v = Video(company_id=c.id, title=title.strip()[:255], price=prijs, description=description.strip()[:2000],
               lang=vlang if vlang in LANGS else lang, media_tokens=",".join(tokens),
-              stijl=stijl if stijl in VA.STIJLEN else VA.STANDAARD_STIJL,
+              stijl=stijl if stijl in VA.stijlen() else VA.STANDAARD_STIJL,
+              eigen_tekst=eigen_tekst.strip()[:VA.EIGEN_TEKST_MAX], slot=VA.slot_json(slotzin, regels.splitlines(), knop),
               muziek=muziek if muziek in VA.MUZIEK_KEYS else "",
               stem=(stem if stem in VA.STEMMEN else
                     VA.EIGEN if (stem == VA.EIGEN and VA.eigen_stem_aan()

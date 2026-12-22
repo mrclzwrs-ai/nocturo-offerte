@@ -24,6 +24,33 @@ STIJLEN = {
     "licht": "9a180322-b407-4c63-bfb9-2281e98b5018",  # Strak licht
 }
 STANDAARD_STIJL = "foto"
+# Extra stijlen (22 dec 2026), alleen via de eigen montagemachine: grote tekst in het begin en een eindscherm
+# met logo of naam, aanbod en knop. Verkooptip, Zonnig kader, Grote woorden, Plakbriefje.
+EXTRA_STIJLEN = ("tip", "kader", "groot", "plakker")
+VOL_BEELD = {"foto", *EXTRA_STIJLEN}      # beeld vult het scherm: brede foto's bijsnijden rond het onderwerp
+EIGEN_TEKST_MAX = 900
+LOGOS = {"sell like a human": "sell-like-a-human", "verkopen blijft mensenwerk": "verkopen-blijft-mensenwerk"}
+
+
+def stijlen() -> list[str]:
+    """De stijlen die nu gekozen kunnen worden (de extra stijlen kan Creatomate niet maken)."""
+    return [*STIJLEN, *(EXTRA_STIJLEN if montage_aan() else ())]
+
+
+def slot_json(slotzin: str = "", regels=None, knop: str = "") -> str:
+    """Eindscherm bewaren; leeg als er niets is ingevuld."""
+    d = {"slotzin": " ".join((slotzin or "").split())[:300],
+         "regels": [" ".join(str(r).split())[:90] for r in (regels or []) if str(r).strip()][:3],
+         "knop": " ".join((knop or "").split())[:40]}
+    return json.dumps(d, ensure_ascii=False) if any(d.values()) else ""
+
+
+def _slot(v) -> dict:
+    try:
+        return json.loads(getattr(v, "slot", "") or "{}")
+    except ValueError:
+        return {}
+
 PER_MAAND = 15
 PROEF = 3
 ECHT_KOST = 3          # een Echte video kost 3 filmpjes van het tegoed (afgesproken 27 nov 2026)
@@ -677,8 +704,11 @@ def _render_montage(v, bronnen: list, base_url: str, shop_name: str, website: st
     """Zet de eigen montagemachine aan voor dit filmpje; de film komt terug op /montage/klaar."""
     lang = v.lang if v.lang in VOICE_IDS else "nl"
     stijl = getattr(v, "stijl", None) or STANDAARD_STIJL
-    if stijl not in STIJLEN:
+    if stijl not in STIJLEN and stijl not in EXTRA_STIJLEN:
         stijl = STANDAARD_STIJL
+    slot = _slot(v)
+    slotzin = slot.get("slotzin") or ""
+    extra = stijl in EXTRA_STIJLEN
     if getattr(v, "clip", "") and not v.clip.startswith("/"):
         sec = float(v.clip_sec or CLIP_MAX)
         media = [{"url": f"{base_url}/media/{v.clip}", "type": "video", "seconds": sec, "loop": sec}]
@@ -697,7 +727,8 @@ def _render_montage(v, bronnen: list, base_url: str, shop_name: str, website: st
         "website": re.sub(r"^https?://(www\.)?", "", (website or shop_name)).rstrip("/"),
         "cta": _cta_tekst(lang, dienst, _onderaan(v, shop_name, website)),
         "media": media,
-        "voice": {"text": v.voiceover,
+        "voice": {"text": v.voiceover if extra or not slotzin else f"{v.voiceover} {slotzin}",
+                  **({"endText": slotzin} if extra and slotzin else {}),
                   "voiceId": STEMMEN.get(getattr(v, "stem", "") or "", VOICE_IDS[lang]),
                   "model": "eleven_multilingual_v2",
                   # eigen stem: de machine maakt een kloon uit de opname (blijft staan zolang hij gebruikt wordt)
@@ -707,6 +738,11 @@ def _render_montage(v, bronnen: list, base_url: str, shop_name: str, website: st
         # 0.1 (de standaard van de machine) was onder de stem bijna niet te horen (3 dec 2026)
         "musicVolume": MUZIEK_VOLUME,
     }
+    if extra:
+        naam = (shop_name or "").strip()
+        job["hook"] = v.title or ""
+        job["end"] = {"logo": LOGOS.get(naam.lower(), ""), "name": naam, "lines": slot.get("regels") or [job["cta"]],
+                      "button": slot.get("knop") or job["website"]}
     if is_proef(v.company_id):
         # proefperiode: klein "Made with Nocturo" met de uil in beeld (Marcel, 3 dec 2026); betalende klanten niet
         job["watermark"] = True
@@ -719,7 +755,7 @@ def _render_montage(v, bronnen: list, base_url: str, shop_name: str, website: st
     v.render_id = "m:" + job_id
     print(f"Video {v.id}: montage gestart ({stijl}, {len(media)} beelden, muziek {job['music'].rsplit('/', 1)[-1]})")
     from .verbruik import noteer, STEM_PER_TEKEN, MONTAGE_PER_FILM
-    tekens = len(v.voiceover or "")
+    tekens = len(v.voiceover or "") + len(slotzin)
     noteer("elevenlabs", "stem", company_id=v.company_id, tekens=tekens, usd=tekens * STEM_PER_TEKEN)
     noteer("montage", "montage", company_id=v.company_id, stuks=1, usd=MONTAGE_PER_FILM)
 
@@ -760,7 +796,8 @@ def _render(v, bronnen: list, base_url: str, shop_name: str, website: str, diens
         except Exception as ex:
             # proeftijd: lukt het starten van de eigen machine niet, dan maakt Creatomate dit filmpje nog
             # (niet bij een eigen stem: Creatomate kan die niet maken, dan liever opnieuw proberen)
-            if not os.environ.get("CREATOMATE_API_KEY") or getattr(v, "stem", "") == EIGEN:
+            if (not os.environ.get("CREATOMATE_API_KEY") or getattr(v, "stem", "") == EIGEN
+                    or getattr(v, "stijl", "") in EXTRA_STIJLEN):
                 raise
             print(f"Video {v.id}: montagemachine niet gestart ({ex}); Creatomate neemt het over")
     lang = v.lang if v.lang in VOICE_IDS else "nl"
@@ -820,7 +857,7 @@ def _start(video_id: int, base_url: str, shop_name: str, website: str):
                 # eigen filmpje: klein maken, bewaren als media, upload opruimen
                 pad = v.clip
                 try:
-                    mp4, sec, beeld = clip_verwerken(pad, (getattr(v, "stijl", "") or STANDAARD_STIJL) == "foto")
+                    mp4, sec, beeld = clip_verwerken(pad, (getattr(v, "stijl", "") or STANDAARD_STIJL) in VOL_BEELD)
                 finally:
                     try:
                         os.remove(pad)
@@ -835,13 +872,16 @@ def _start(video_id: int, base_url: str, shop_name: str, website: str):
                     beelden = [("image/jpeg", beeld)] + beelden
             if getattr(v, "clip", ""):
                 lengte = clip_lengte_doel(float(v.clip_sec or CLIP_MAX), len(_tok))
-            v.voiceover, dienst = schrijf_voiceover(v.title, v.description, lang, beelden, bool(v.price),
-                                                    lengte=lengte, met_clip=bool(getattr(v, "clip", "")), met_site=bool(website))
+            if (getattr(v, "eigen_tekst", "") or "").strip():
+                v.voiceover, dienst = v.eigen_tekst.strip()[:EIGEN_TEKST_MAX], "merk"   # precies de tekst van de klant
+            else:
+                v.voiceover, dienst = schrijf_voiceover(v.title, v.description, lang, beelden, bool(v.price),
+                                                        lengte=lengte, met_clip=bool(getattr(v, "clip", "")), met_site=bool(website))
             if not v.voiceover:
                 raise RuntimeError("Geen voice-overtekst")
             # foto's klaarmaken: rechtop, en bij Foto vol brede foto's bijsnijden rond het onderwerp (logo's heel)
             from .models import Media as _M
-            vol = (getattr(v, "stijl", "") or STANDAARD_STIJL) == "foto"
+            vol = (getattr(v, "stijl", "") or STANDAARD_STIJL) in VOL_BEELD
             alle = [t for t in v.media_tokens.split(",") if t]
             rijen = {m.token: m for m in db.query(_M).filter(_M.token.in_(alle)).all()}
             breed = []

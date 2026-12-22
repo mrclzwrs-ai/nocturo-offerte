@@ -222,6 +222,12 @@ svg.uil{display:block;overflow:visible}
 .stijl-foto b{font-family:Impact,'Bebas Neue',sans-serif;letter-spacing:.04em;text-transform:uppercase}
 .stijl-luxe{background:#0A0A0C;color:#F5EFE3}
 .stijl-luxe b{font-family:Georgia,'Playfair Display',serif;color:#D9B86C;font-weight:500}
+.stijl-tip{background:#0f2a20;color:#fff}
+.stijl-tip b{color:#f5c542}
+.stijl-kader{background:#ffc83d;color:#17231d}
+.stijl-groot{background:#ff5a3c;color:#fff}
+.stijl-groot b{font-family:Impact,'Bebas Neue',sans-serif;text-transform:uppercase;letter-spacing:.04em}
+.stijl-plakker{background:#ffe14d;color:#17231d}
 .stijl-licht{background:#F3EFE8;color:#14161A}
 
 .dg-keus{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:18px}
