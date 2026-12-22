@@ -1,0 +1,26 @@
+{
+  "uitleg": "Films die het kantoor voor Marcel maakt (app/filmplan.py). Maken is niet plaatsen: plaatsen gaat via plaatsplan.json na Marcels ja. Een id nooit opnieuw gebruiken; aanpassen = nieuw id.",
+  "films": [
+    {
+      "id": "slh-ijskar-1", "titel": "Great product.\nZero customers.", "stijl": "tip", "taal": "en", "muziek": "sunny-deck",
+      "clip": "https://shopreelsapp.com/site/ads/licht/ijskar.mp4", "winkel": "Sell like a Human", "site": "nocturoapps.com",
+      "tekst": "The best ice cream on the beach. And the only customer is a seagull. The product is fine. Nobody knows it's there. So go and show it.",
+      "slotzin": "Want to sell more? Let my office do it for you. Link in bio.",
+      "regels": ["Let my office do it for you: Nocturo"], "knop": "Link in bio"
+    },
+    {
+      "id": "slh-sinaasappels-1", "titel": "You stopped\nfor oranges.", "stijl": "kader", "taal": "en", "muziek": "funk-street",
+      "clip": "https://shopreelsapp.com/site/ads/licht/sinaasappels.mp4", "winkel": "Sell like a Human", "site": "nocturoapps.com",
+      "tekst": "You just stopped scrolling. For oranges. Not because they're special, but because something happened right away. Does that happen in the first second of your video?",
+      "slotzin": "Want to sell more? Let my office do it for you. Link in bio.",
+      "regels": ["Let my office do it for you: Nocturo"], "knop": "Link in bio"
+    },
+    {
+      "id": "slh-papegaai-1", "titel": "He hasn't said a word.", "stijl": "plakker", "taal": "en", "muziek": "morning-kitchen",
+      "clip": "https://shopreelsapp.com/site/ads/licht/papegaai.mp4", "winkel": "Sell like a Human", "site": "nocturoapps.com",
+      "tekst": "This parrot hasn't said one word, and you're still watching. Why? He looks you straight in the eye. Do that in your videos too. First connect, then sell.",
+      "slotzin": "Want to sell more? Let my office do it for you. Link in bio.",
+      "regels": ["Let my office do it for you: Nocturo"], "knop": "Link in bio"
+    }
+  ]
+}
