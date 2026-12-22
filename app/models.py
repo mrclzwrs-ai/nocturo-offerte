@@ -203,6 +203,10 @@ class SALead(Base):
     rapport = Column(Text, default="")
     status = Column(String(30), default="verstuurd")  # verstuurd / mislukt
     fout = Column(Text, default="")
+    variant = Column(String(5), default="")     # A = oude korte brief, B = nieuwe brief met voorbeeldfilmpje
+    taal = Column(String(5), default="")
+    bericht_id = Column(String(255), default="")
+    herinnerd_op = Column(DateTime, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
 
 
@@ -311,6 +315,10 @@ class WebsiteCheck(Base):
     created_at = Column(DateTime, default=datetime.utcnow)
 
 
+SA_KOLOMMEN = (("variant", "VARCHAR(5) DEFAULT ''"), ("taal", "VARCHAR(5) DEFAULT ''"),
+               ("bericht_id", "VARCHAR(255) DEFAULT ''"), ("herinnerd_op", "TIMESTAMP"))
+
+
 def init_db():
     from . import verbruik  # noqa: F401  (tabel nocturo_verbruik)
     Base.metadata.create_all(engine)
@@ -320,6 +328,8 @@ def init_db():
         with engine.begin() as con:
             if engine.dialect.name == "postgresql":
                 con.execute(_sql("ALTER TABLE nocturo_video ADD COLUMN IF NOT EXISTS stijl VARCHAR(20) DEFAULT 'foto'"))
+                for kol, soort in SA_KOLOMMEN:
+                    con.execute(_sql(f"ALTER TABLE nocturo_sa_lead ADD COLUMN IF NOT EXISTS {kol} {soort}"))
                 con.execute(_sql("ALTER TABLE nocturo_eigen_stem ADD COLUMN IF NOT EXISTS kloon_naam VARCHAR(120)"))
                 con.execute(_sql("ALTER TABLE nocturo_eigen_stem ADD COLUMN IF NOT EXISTS kloon_gebruikt TIMESTAMP"))
                 con.execute(_sql("ALTER TABLE companies ADD COLUMN IF NOT EXISTS doelgroep VARCHAR(10) DEFAULT ''"))
@@ -342,6 +352,10 @@ def init_db():
                 con.execute(_sql("ALTER TABLE nocturo_klant ADD COLUMN IF NOT EXISTS kanalen TEXT DEFAULT ''"))
                 con.execute(_sql("ALTER TABLE nocturo_klant ADD COLUMN IF NOT EXISTS diepte VARCHAR(10) DEFAULT 'grondig'"))
             else:
+                sk = [r[1] for r in con.execute(_sql("PRAGMA table_info(nocturo_sa_lead)"))]
+                for kol, soort in SA_KOLOMMEN:
+                    if kol not in sk:
+                        con.execute(_sql(f"ALTER TABLE nocturo_sa_lead ADD COLUMN {kol} {soort}"))
                 kols = [r[1] for r in con.execute(_sql("PRAGMA table_info(nocturo_video)"))]
                 if "stijl" not in kols:
                     con.execute(_sql("ALTER TABLE nocturo_video ADD COLUMN stijl VARCHAR(20) DEFAULT 'foto'"))

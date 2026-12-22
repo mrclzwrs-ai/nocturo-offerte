@@ -10,7 +10,8 @@ import hashlib
 import os
 import threading
 import traceback
-from datetime import datetime
+from datetime import datetime, timedelta
+from email.utils import make_msgid
 
 import requests
 from cryptography.fernet import Fernet
@@ -55,6 +56,53 @@ Antwoord ALLEEN met geldige JSON:
 {"rapport": "3 tot 5 korte zinnen in het Nederlands", "onderwerp": "korte, persoonlijke onderwerpregel in de taal van de mail", "mail": "de volledige mailtekst in de gevraagde taal"}"""
 
 
+# De nieuwe brief (dec 2026): laat een filmpje zien in plaats van erover te vertellen.
+SYSTEEM_FILM = """Je schrijft namens Marcel, een ondernemer, een eerste, korte mail aan een webwinkel die hem nog niet kent.
+Wat hij aanbiedt staat hieronder bij AANBOD. Deze mail LAAT een filmpje ZIEN in plaats van erover te vertellen.
+Volg precies deze opbouw, met een lege regel ertussen, samen hooguit 65 woorden:
+1. "Hi," / "Hoi," / "Hallo," / "Hola," (in de taal van de mail).
+2. Eén zin: één echte, concrete observatie over één product of het verhaal van DEZE winkel, zoals een mens het zegt.
+   Verzin nooit iets wat niet in de tekst staat. Geen "I came across", geen overdreven complimenten.
+3. Twee zinnen: ik heb een app gemaakt die van zo'n productfoto een kort filmpje maakt, en hier is er een die de app
+   maakte voor een ander product. Zet daarna de FILMLINK. Doe nooit alsof het filmpje over hun eigen product gaat.
+4. Eén vraag die ze met één woord kunnen beantwoorden, bijv. "Would this work for your shop?".
+5. Eén zin met de gratis proefweek en de WEBSITE, bijv. "You can try it free for the first 7 days: <WEBSITE>".
+6. De naam van de afzender.
+Voorbeeld in het Engels:
+"Hi,
+
+Your mis-matched sapphire studs caught my eye, one golden peach, one rosy.
+
+I built an app that turns a product photo like that into a short video. Here's one it made for another product:
+<FILMLINK>
+
+Would this work for your shop?
+
+You can try it free for the first 7 days: <WEBSITE>
+
+Marcel Zweers – ShopReels"
+Regels:
+- Bied verder niets gratis aan: geen gratis filmpje van hun product, geen korting. Noem geen prijzen.
+- Geen kritiek op hun website, geen druk, geen nep-urgentie, geen beloftes over omzet of bezoekers.
+- Geen namen van medewerkers of eigenaren en geen privégegevens.
+- FILMLINK en WEBSITE staan er allebei precies één keer in, precies zoals gegeven.
+- Onderwerp: 2 tot 5 woorden, persoonlijk en rustig, in dezelfde taal als de mail (Engels "your Legacy Flap Set",
+  Nederlands "jullie Legacy Flap Set"). Geen reclametaal, geen uitroeptekens.
+- Onderwerp én mail volledig in de gevraagde taal; alleen het rapport is altijd in het Nederlands.
+Antwoord ALLEEN met geldige JSON:
+{"rapport": "3 tot 5 korte zinnen in het Nederlands", "onderwerp": "onderwerpregel in de taal van de mail", "mail": "de volledige mailtekst in de gevraagde taal"}"""
+
+# Eén kort berichtje na een week, alleen aan wie niets liet horen.
+HERINNER_NA_DAGEN = 7
+HERINNER_TOT_DAGEN = 21
+HERINNERING = {
+    "EN": "Hi,\n\nJust one short follow-up to my note from last week, then I'll leave you in peace.\n\nWould short product videos be useful for your shop? A simple yes or no is fine.\n\n{link}\n\n{afzender}",
+    "NL": "Hoi,\n\nNog één kort berichtje over mijn mail van vorige week, daarna laat ik jullie met rust.\n\nZouden korte productfilmpjes iets zijn voor jullie winkel? Een simpel ja of nee is genoeg.\n\n{link}\n\n{afzender}",
+    "DE": "Hallo,\n\nnur eine kurze Nachfrage zu meiner Mail von letzter Woche, danach lasse ich euch in Ruhe.\n\nWären kurze Produktvideos etwas für euren Shop? Ein einfaches Ja oder Nein reicht.\n\n{link}\n\n{afzender}",
+    "ES": "Hola,\n\nsolo un breve mensaje sobre mi correo de la semana pasada, y después os dejo tranquilos.\n\n¿Serían útiles los vídeos cortos de producto para vuestra tienda? Basta con un sí o un no.\n\n{link}\n\n{afzender}",
+}
+
+
 # ---------- wachtwoord versleutelen ----------
 def _fernet():
     geheim = os.environ.get("SECRET_KEY") or "dev"
@@ -87,8 +135,8 @@ def lijst_bijwerken():
 
 
 # ---------- de mail ----------
-def schrijf_mail(lead, profiel, ai=None):
-    """Geeft (onderwerp, tekst, rapport) of None als het niet lukt."""
+def schrijf_mail(lead, profiel, ai=None, film=""):
+    """Geeft (onderwerp, tekst, rapport) of None als het niet lukt. Met film: de nieuwe brief met voorbeeldfilmpje."""
     tekst, reden = det.verzamel_winkeltekst(lead["website"])
     if tekst is None:
         return None
@@ -98,15 +146,19 @@ def schrijf_mail(lead, profiel, ai=None):
         naam = lead.get("domein")
     prompt = (f"AANBOD van de ondernemer:\n{profiel.aanbod}\n\nWinkel: {naam}\nWebsite: {lead['website']}\n"
               f"Taal van de mail: {TAALNAAM.get(taal, 'Engels')}\nAfzender (naam onder de mail): {profiel.afzender}\n"
-              f"Link: {profiel.link}\n\nOpenbare tekst van hun website:\n\"\"\"\n{tekst}\n\"\"\"\n\n"
+              + (f"FILMLINK: {film}\nWEBSITE: {profiel.link}" if film else f"Link: {profiel.link}") + "\n\n"
+              f"Openbare tekst van hun website:\n\"\"\"\n{tekst}\n\"\"\"\n\n"
               f"Let op: onderwerp en mail allebei volledig in het {TAALNAAM.get(taal, 'Engels')}.")
     data, extra = None, ""
     for _ in range(3):
         try:
-            antwoord = ai(prompt + extra) if ai else _vraag(prompt + extra)
+            antwoord = ai(prompt + extra) if ai else _vraag(prompt + extra, SYSTEEM_FILM if film else SYSTEEM)
             poging = det._lees_json(antwoord)
             fout = taalcheck.verkeerd(poging["onderwerp"], poging["mail"], taal)
         except Exception:
+            continue
+        if not fout and film and (poging["mail"].count(film) != 1 or poging["mail"].count(profiel.link) != 1):
+            extra = "\n\nJe vorige versie was fout: FILMLINK en WEBSITE moeten er allebei precies één keer in staan. Schrijf het opnieuw."
             continue
         if not fout:
             data = poging
@@ -122,10 +174,10 @@ def schrijf_mail(lead, profiel, ai=None):
     return data["onderwerp"].strip(), f"{mail}\n\n--\n{afmeld}", data["rapport"].strip()
 
 
-def _vraag(prompt):
+def _vraag(prompt, opdracht=SYSTEEM):
     from ..ai import MODEL, _client
     from ..methode import met_methode
-    systeem = met_methode(SYSTEEM, "stap 3 binnenkomen (een warme, menselijke eerste zin over hun winkel), stap 4 wakker maken (één herkenbare situatie) en stap 8 afsluiten met één makkelijke vraag. Geen druk. Alleen de gratis proefperiode uit het AANBOD noemen, verder niets gratis. De regels hierboven (kort, JSON) gaan altijd voor de methode.")
+    systeem = met_methode(opdracht, "stap 3 binnenkomen (een warme, menselijke eerste zin over hun winkel), stap 4 wakker maken (één herkenbare situatie) en stap 8 afsluiten met één makkelijke vraag. Geen druk. Alleen de gratis proefperiode uit het AANBOD noemen, verder niets gratis. De regels hierboven (kort, JSON) gaan altijd voor de methode.")
     msg = _client().messages.create(model=MODEL, max_tokens=2000, system=systeem,
                                     messages=[{"role": "user", "content": prompt}])
     return "".join(b.text for b in msg.content if getattr(b, "type", "") == "text")
@@ -185,6 +237,62 @@ def eigen_pauze() -> bool:
     """Staan Marcels eigen brieven stil? Datum kan op de server anders gezet worden met SA_EIGEN_PAUZE_TOT."""
     tot = os.environ.get("SA_EIGEN_PAUZE_TOT", "").strip() or EIGEN_PAUZE_TOT
     return datetime.utcnow().strftime("%Y-%m-%d") < tot
+
+
+# Het voorbeeldfilmpje voor de nieuwe brief: een echt filmpje dat ShopReels maakte, per taal.
+# Leeg = nog geen filmpje. Dan gaan er GEEN eigen brieven uit (ook niet na de pauze). EN geldt als er geen eigen taal is.
+VOORBEELDFILM = {"EN": ""}
+
+
+def voorbeeldfilm(taal: str) -> str:
+    return VOORBEELDFILM.get(taal) or os.environ.get("SA_VOORBEELDFILM", "").strip() or VOORBEELDFILM.get("EN", "")
+
+
+def volgende_variant(db, company_id) -> str:
+    """Om en om: de brief die tot nu toe het minst verstuurd is (zo krijgen beide er evenveel)."""
+    a, b = (db.query(SALead).filter(SALead.company_id == company_id, SALead.variant == v,
+                                    SALead.status == "verstuurd").count() for v in "AB")
+    return "A" if a <= b else "B"
+
+
+def _hoort_bij(adres, adressen) -> bool:
+    adres = (adres or "").lower()
+    dom = adres.split("@")[-1]
+    return adres in adressen or (dom not in oc.GRATIS_MAIL and any(x.split("@")[-1] == dom for x in adressen))
+
+
+def herinneringen(db, p, wachtwoord, server, poort, verstuur, reageerde, mislukt, maximaal, log):
+    """Eén kort berichtje aan wie na een week niets liet horen. Nooit een tweede keer, nooit na een reactie of afmelding."""
+    nu = datetime.utcnow()
+    rij = db.query(SALead).filter(
+        SALead.company_id == p.company_id, SALead.status == "verstuurd", SALead.variant.in_(["A", "B"]),
+        SALead.herinnerd_op.is_(None), SALead.created_at <= nu - timedelta(days=HERINNER_NA_DAGEN),
+        SALead.created_at >= nu - timedelta(days=HERINNER_TOT_DAGEN)).order_by(SALead.created_at).all()
+    gedaan = 0
+    for x in rij:
+        if gedaan >= maximaal:
+            break
+        if _hoort_bij(x.email, reageerde) or x.email.lower() in mislukt:
+            continue
+        taal = x.taal if x.taal in HERINNERING else "EN"
+        tekst = (HERINNERING[taal].format(link=p.link, afzender=p.afzender)
+                 + f"\n\n--\n{oc.AFMELD_ZIN[taal]}\n{oc.afmeld_link(p.smtp_user)}")
+        x.herinnerd_op = nu         # eerst vastleggen: liever geen berichtje dan twee
+        db.commit()
+        ok, _ = verstuur(p.smtp_user, wachtwoord, p.afzender or p.smtp_user, x.email, f"Re: {x.onderwerp}", tekst,
+                         server, poort, antwoord_op=x.bericht_id or None)
+        gedaan += 1
+        log(f"S&A herinnering {'verstuurd' if ok else 'mislukt'} – {x.domein} (brief {x.variant})")
+    return gedaan
+
+
+def meting(db, company_id, reageerde, mislukt, log):
+    """Tussenstand per brief in het logboek (reacties kunnen ook automatische antwoorden zijn)."""
+    for v in "AB":
+        rij = db.query(SALead).filter(SALead.company_id == company_id, SALead.variant == v, SALead.status == "verstuurd").all()
+        terug = [x.domein for x in rij if x.email.lower() in mislukt]
+        reactie = [x.domein for x in rij if _hoort_bij(x.email, reageerde)]
+        log(f"S&A meting brief {v}: {len(rij)} verstuurd, {len(terug)} niet aangekomen, {len(reactie)} reacties {reactie[:20]}")
 
 
 def eigen_profiel_klaarzetten():
@@ -251,6 +359,9 @@ def ronde(company_id, zoek=None, ai=None, verstuur=None, log=_log):
                 log("S&A eigen ronde overgeslagen: pauze tot", os.environ.get("SA_EIGEN_PAUZE_TOT", "").strip() or EIGEN_PAUZE_TOT)
                 return
             proef = eigen and eigen_proef()
+            if eigen and not proef and not voorbeeldfilm("EN"):
+                log("S&A eigen ronde overgeslagen: het voorbeeldfilmpje voor de nieuwe brief ontbreekt nog")
+                return
             p.laatste_ronde = datetime.utcnow()
             p.melding = ""
             db.commit()
@@ -268,6 +379,15 @@ def ronde(company_id, zoek=None, ai=None, verstuur=None, log=_log):
                     return
                 bekende_adressen |= set(adressen or [])
                 bekende_domeinen |= set(domeinen or [])
+            verstuur = verstuur or oc.verstuur_mail
+            server, poort = (sm[2], sm[3]) if sm else (p.smtp_server, p.smtp_port)
+            if eigen and not proef:
+                reageerde, mislukt_adr, fout_r = oc.wie_reageerde(p.smtp_user, wachtwoord)
+                if fout_r:
+                    log("S&A herinneringen overgeslagen:", fout_r)
+                else:
+                    meting(db, company_id, reageerde, mislukt_adr, log)
+                    herinneringen(db, p, wachtwoord, server, poort, verstuur, reageerde, mislukt_adr, p.per_dag or 10, log)
             landen = [x for x in (p.landen or "").split(",") if x in LANDEN] or ["NL", "BE"]
             aantal = max(1, min(MAX_PER_DAG, p.per_dag or MAX_PER_DAG))
             if proef:
@@ -283,10 +403,10 @@ def ronde(company_id, zoek=None, ai=None, verstuur=None, log=_log):
                 p.melding = fout
                 db.commit()
                 return
-            verstuur = verstuur or oc.verstuur_mail
-            server, poort = (sm[2], sm[3]) if sm else (p.smtp_server, p.smtp_port)
             for lead in leads[:aantal]:
-                mail = schrijf_mail(lead, p, ai=ai)
+                taal = lead.get("taal", "EN")
+                variant = volgende_variant(db, company_id) if eigen and not proef else ""
+                mail = schrijf_mail(lead, p, ai=ai, film=voorbeeldfilm(taal) if variant == "B" else "")
                 if not mail:
                     continue
                 onderwerp, tekst, rapport = mail
@@ -298,13 +418,19 @@ def ronde(company_id, zoek=None, ai=None, verstuur=None, log=_log):
                     ok, melding = verstuur(p.smtp_user, wachtwoord, "Nocturo · Search & Analyze (proef)", admin_email(),
                                            f"[Proef] {onderwerp}", kop + tekst, server, poort, afmeldbaar=False)
                 else:
+                    extra = {}
+                    if variant:
+                        extra["bericht_id"] = make_msgid(domain=p.smtp_user.split("@")[-1])
                     ok, melding = verstuur(p.smtp_user, wachtwoord, p.afzender or p.smtp_user, lead["email"],
-                                           onderwerp, tekst, server, poort)
+                                           onderwerp, tekst, server, poort, **extra)
                 status = ("proef" if proef else "verstuurd") if ok else "mislukt"
-                log(f"S&A bedrijf {company_id}: {status} – {lead.get('domein', '')} – {onderwerp}")
+                log(f"S&A bedrijf {company_id}: {status} – {lead.get('domein', '')} – {onderwerp}"
+                    + (f" (brief {variant})" if variant else ""))
+                bericht_id = extra.get("bericht_id", "") if not proef else ""
                 db.add(SALead(company_id=company_id, domein=lead.get("domein", ""), email=lead["email"],
                               winkelnaam=lead.get("winkelnaam", ""), website=lead.get("website", ""),
                               land=lead.get("markt", ""), onderwerp=onderwerp, tekst=tekst, rapport=rapport,
+                              variant=variant, taal=taal, bericht_id=bericht_id,
                               status=status, fout="" if ok else str(melding)[:300]))
                 db.commit()
                 if not ok and "auth" in str(melding).lower():

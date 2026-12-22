@@ -61,6 +61,12 @@ NEP_ADRES_DELEN = (
     "wixpress", "shopify.com", "@2x", "u003e", "noreply", "no-reply", "donotreply",
     "privacy@shopify", "user@", "name@", "test@", "@sentry", "jquery", "@email",
 )
+# Voorbeeldadressen uit contactformulieren (example@gmail.com, your@gmail.com): het deel voor de @.
+NEP_NAMEN = {
+    "example", "your", "you", "youremail", "your.email", "your-email", "your_email", "yourname", "your.name",
+    "name", "email", "user", "username", "test", "voorbeeld", "jouw", "jouwnaam", "jouwemail", "naam",
+    "johndoe", "john.doe", "janedoe", "jane.doe",
+}
 AFBEELDING_EINDES = (".png", ".jpg", ".jpeg", ".webp", ".svg", ".gif", ".avif", ".css", ".js")
 
 # Gratis maildiensten: daar mag je niet op domein dubbelchecken.
@@ -336,12 +342,36 @@ def is_bruikbaar_adres(adres):
     if any(deel in a for deel in NEP_ADRES_DELEN):
         return False
     lokaal, dom = a.split("@")
-    if not lokaal or "." not in dom:
+    if not lokaal or "." not in dom or lokaal in NEP_NAMEN:
         return False
     # Rare lange codes (bijv. van trackers) overslaan.
     if re.fullmatch(r"[0-9a-f]{16,}", lokaal):
         return False
     return True
+
+
+def domein_ontvangt_mail(domein):
+    """False als het domein niet bestaat of geen mail aanneemt. Bij twijfel (storing) True."""
+    try:
+        import dns.exception
+        import dns.resolver
+    except ImportError:
+        return True
+    try:
+        mx = dns.resolver.resolve(domein, "MX", lifetime=6)
+        return any(str(r.exchange) != "." for r in mx)      # "." = neemt bewust geen mail aan
+    except dns.resolver.NXDOMAIN:
+        return False
+    except dns.resolver.NoAnswer:
+        try:
+            dns.resolver.resolve(domein, "A", lifetime=6)
+            return True
+        except (dns.resolver.NXDOMAIN, dns.resolver.NoAnswer):
+            return False
+        except dns.exception.DNSException:
+            return True
+    except dns.exception.DNSException:
+        return True
 
 
 def adressen_uit_html(tekst):
@@ -725,6 +755,32 @@ def bekende_contacten(smtp_user, wachtwoord, imap_server="imap.gmail.com", maand
     return adressen, domeinen, None
 
 
+def wie_reageerde(smtp_user, wachtwoord, imap_server="imap.gmail.com", dagen=120):
+    """Geeft (adressen die ons mailden, adressen waar mail niet aankwam, foutmelding of None)."""
+    sinds = datetime.now() - timedelta(days=dagen)
+    try:
+        imap = imaplib.IMAP4_SSL(imap_server, 993, timeout=30)
+        imap.login(smtp_user.strip(), wachtwoord.replace(" ", "").strip())
+    except Exception as ex:
+        return set(), set(), f"Kon de mailbox niet openen: {ex}"
+    try:
+        alles = _map_met_vlag(imap, "\\All") or "INBOX"     # ook wat al gearchiveerd is
+        typ, _ = imap.select(f'"{alles}"', readonly=True)
+        if typ != "OK":
+            return set(), set(), "Mailbox niet te lezen"
+        van = _verzamel(imap, alles, "FROM", sinds)
+        mislukt = _verzamel(imap, alles, "X-Failed-Recipients", sinds)
+    except Exception as ex:
+        return set(), set(), f"Mailbox niet te lezen: {ex}"
+    finally:
+        try:
+            imap.logout()
+        except Exception:
+            pass
+    van.discard(smtp_user.lower().strip())
+    return van, mislukt, None
+
+
 AFMELD_WOORDEN = ("unsubscribe", "afmelden", "uitschrijven", "remove me", "no thanks", "not interested",
                   "geen interesse", "abmelden", "kein interesse", "darse de baja", "no me interesa")
 
@@ -831,7 +887,8 @@ def al_bekend(adres, domein, bekende_adressen, bekende_domeinen):
 # ---------------------------------------------------------------------------
 
 def verstuur_mail(smtp_user, wachtwoord, afzendernaam, aan, onderwerp, tekst,
-                  smtp_server="smtp.gmail.com", smtp_port=465, afmeldbaar=True, html_tekst=None):
+                  smtp_server="smtp.gmail.com", smtp_port=465, afmeldbaar=True, html_tekst=None,
+                  bericht_id=None, antwoord_op=None):
     afzender = smtp_user.strip()
     msg = MIMEMultipart("alternative")
     msg["From"] = f"{afzendernaam} <{afzender}>"
@@ -839,7 +896,10 @@ def verstuur_mail(smtp_user, wachtwoord, afzendernaam, aan, onderwerp, tekst,
     msg["Subject"] = onderwerp
     msg["Reply-To"] = afzender
     msg["Date"] = email.utils.formatdate(localtime=True)
-    msg["Message-ID"] = email.utils.make_msgid(domain=afzender.split("@")[1])
+    msg["Message-ID"] = bericht_id or email.utils.make_msgid(domain=afzender.split("@")[1])
+    if antwoord_op:
+        msg["In-Reply-To"] = antwoord_op
+        msg["References"] = antwoord_op
     if afmeldbaar:
         msg["List-Unsubscribe"] = f"<mailto:{afzender}?subject=unsubscribe>"
     msg.attach(MIMEText(tekst, "plain", "utf-8"))
@@ -1014,6 +1074,9 @@ def zoek_leads_shopifylijst(max_leads=10, landen=("NL", "BE", "US", "UK"), niche
             if al_bekend(info["email"], info["domein"], bekende_adressen, bekende_domeinen) \
                     or info["domein"] in {l["domein"] for l in leads}:
                 overgeslagen.append({"website": info["website"], "reden": "Al eerder contact"})
+                continue
+            if not domein_ontvangt_mail(info["email"].split("@")[1]):
+                overgeslagen.append({"website": info["website"], "reden": "Adres kan geen mail ontvangen"})
                 continue
             info.update({"niche": niche or "alles"})
             leads.append(info)
