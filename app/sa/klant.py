@@ -8,6 +8,7 @@ Een winkel krijgt van dezelfde klant nooit twee keer een mail.
 import base64
 import hashlib
 import os
+import re
 import threading
 import traceback
 from datetime import datetime, timedelta
@@ -56,50 +57,51 @@ Antwoord ALLEEN met geldige JSON:
 {"rapport": "3 tot 5 korte zinnen in het Nederlands", "onderwerp": "korte, persoonlijke onderwerpregel in de taal van de mail", "mail": "de volledige mailtekst in de gevraagde taal"}"""
 
 
-# De nieuwe brief (dec 2026): laat een filmpje zien in plaats van erover te vertellen.
-SYSTEEM_FILM = """Je schrijft namens Marcel, een ondernemer, een eerste, korte mail aan een webwinkel die hem nog niet kent.
-Wat hij aanbiedt staat hieronder bij AANBOD. Deze mail LAAT een filmpje ZIEN in plaats van erover te vertellen.
+# De nieuwe brief (22 dec 2026, Marcel): zonder link, want mensen klikken niet graag op een link van een onbekende.
+# We bieden aan om een voorbeeldfilmpje van hun eigen product te maken; dat maken we pas na hun ja (dan zijn we al in gesprek).
+SYSTEEM_VRAAG = """Je schrijft namens Marcel, een ondernemer, een eerste, korte mail aan een webwinkel die hem nog niet kent.
+Wat hij aanbiedt staat hieronder bij AANBOD. In deze mail staat GEEN enkele link: we vragen eerst of we een voorbeeld van hun eigen product mogen maken.
 Volg precies deze opbouw, met een lege regel ertussen, samen hooguit 65 woorden:
 1. "Hi," / "Hoi," / "Hallo," / "Hola," (in de taal van de mail).
 2. Eén zin: één echte, concrete observatie over één product of het verhaal van DEZE winkel, zoals een mens het zegt.
    Verzin nooit iets wat niet in de tekst staat. Geen "I came across", geen overdreven complimenten.
-3. Twee zinnen: ik heb een app gemaakt die van zo'n productfoto een kort filmpje maakt, en hier is er een die de app
-   maakte voor een ander product. Zet daarna de FILMLINK. Doe nooit alsof het filmpje over hun eigen product gaat.
-4. Eén vraag die ze met één woord kunnen beantwoorden, bijv. "Would this work for your shop?".
-5. Eén zin met de gratis proefweek en de WEBSITE, bijv. "You can try it free for the first 7 days: <WEBSITE>".
+3. Eén zin: ik heb een app voor Shopify-winkels gemaakt die van zulke productfoto's korte filmpjes maakt, met stem en muziek.
+4. Eén vraag die ze met één woord kunnen beantwoorden: zal ik er eentje maken van een product uit jullie winkel, zodat je ziet hoe het wordt?
+   Zeg niet dat het filmpje al klaar is.
+5. Eén korte zin met de gratis proefweek, bijv. "If you like it, the first 7 days are free."
 6. De naam van de afzender.
 Voorbeeld in het Engels:
 "Hi,
 
 Your mis-matched sapphire studs caught my eye, one golden peach, one rosy.
 
-I built an app that turns a product photo like that into a short video. Here's one it made for another product:
-<FILMLINK>
+I built an app for Shopify stores that turns product photos like that into short videos, with voice and music.
 
-Would this work for your shop?
+Shall I make one for your shop, so you can see what it looks like? Just reply yes.
 
-You can try it free for the first 7 days: <WEBSITE>
+If you like it, the first 7 days are free.
 
 Marcel Zweers – ShopReels"
 Regels:
-- Bied verder niets gratis aan: geen gratis filmpje van hun product, geen korting. Noem geen prijzen.
+- Geen links, geen webadressen en geen e-mailadressen in de mail.
+- Bied naast dat ene voorbeeld en de proefweek niets gratis aan en geen korting. Noem geen prijzen.
 - Geen kritiek op hun website, geen druk, geen nep-urgentie, geen beloftes over omzet of bezoekers.
 - Geen namen van medewerkers of eigenaren en geen privégegevens.
-- FILMLINK en WEBSITE staan er allebei precies één keer in, precies zoals gegeven.
 - Onderwerp: 2 tot 5 woorden, persoonlijk en rustig, in dezelfde taal als de mail (Engels "your Legacy Flap Set",
   Nederlands "jullie Legacy Flap Set"). Geen reclametaal, geen uitroeptekens.
 - Onderwerp én mail volledig in de gevraagde taal; alleen het rapport is altijd in het Nederlands.
 Antwoord ALLEEN met geldige JSON:
 {"rapport": "3 tot 5 korte zinnen in het Nederlands", "onderwerp": "onderwerpregel in de taal van de mail", "mail": "de volledige mailtekst in de gevraagde taal"}"""
+LINK_IN_TEKST = re.compile(r"https?://|www\.|\b[\w-]+\.(?:com|nl|be|org|net|co|shop|store|app|uk|de|es)\b", re.I)
 
 # Eén kort berichtje na een week, alleen aan wie niets liet horen.
 HERINNER_NA_DAGEN = 7
 HERINNER_TOT_DAGEN = 21
 HERINNERING = {
-    "EN": "Hi,\n\nJust one short follow-up to my note from last week, then I'll leave you in peace.\n\nWould short product videos be useful for your shop? A simple yes or no is fine.\n\n{link}\n\n{afzender}",
-    "NL": "Hoi,\n\nNog één kort berichtje over mijn mail van vorige week, daarna laat ik jullie met rust.\n\nZouden korte productfilmpjes iets zijn voor jullie winkel? Een simpel ja of nee is genoeg.\n\n{link}\n\n{afzender}",
-    "DE": "Hallo,\n\nnur eine kurze Nachfrage zu meiner Mail von letzter Woche, danach lasse ich euch in Ruhe.\n\nWären kurze Produktvideos etwas für euren Shop? Ein einfaches Ja oder Nein reicht.\n\n{link}\n\n{afzender}",
-    "ES": "Hola,\n\nsolo un breve mensaje sobre mi correo de la semana pasada, y después os dejo tranquilos.\n\n¿Serían útiles los vídeos cortos de producto para vuestra tienda? Basta con un sí o un no.\n\n{link}\n\n{afzender}",
+    "EN": "Hi,\n\nJust one short follow-up to my note from last week, then I'll leave you in peace.\n\nShall I make a short video of one of your products, so you can see what it looks like? A simple yes or no is fine.\n\n{afzender}",
+    "NL": "Hoi,\n\nNog één kort berichtje over mijn mail van vorige week, daarna laat ik jullie met rust.\n\nZal ik een kort filmpje maken van een van jullie producten, zodat je ziet hoe het wordt? Een simpel ja of nee is genoeg.\n\n{afzender}",
+    "DE": "Hallo,\n\nnur eine kurze Nachfrage zu meiner Mail von letzter Woche, danach lasse ich euch in Ruhe.\n\nSoll ich ein kurzes Video von einem eurer Produkte machen, damit ihr seht, wie es aussieht? Ein einfaches Ja oder Nein reicht.\n\n{afzender}",
+    "ES": "Hola,\n\nsolo un breve mensaje sobre mi correo de la semana pasada, y después os dejo tranquilos.\n\n¿Queréis que haga un vídeo corto de uno de vuestros productos, para que veáis cómo queda? Basta con un sí o un no.\n\n{afzender}",
 }
 
 
@@ -135,8 +137,8 @@ def lijst_bijwerken():
 
 
 # ---------- de mail ----------
-def schrijf_mail(lead, profiel, ai=None, film=""):
-    """Geeft (onderwerp, tekst, rapport) of None als het niet lukt. Met film: de nieuwe brief met voorbeeldfilmpje."""
+def schrijf_mail(lead, profiel, ai=None, zonder_link=False):
+    """Geeft (onderwerp, tekst, rapport) of None als het niet lukt. zonder_link: de nieuwe brief die eerst vraagt."""
     tekst, reden = det.verzamel_winkeltekst(lead["website"])
     if tekst is None:
         return None
@@ -146,19 +148,19 @@ def schrijf_mail(lead, profiel, ai=None, film=""):
         naam = lead.get("domein")
     prompt = (f"AANBOD van de ondernemer:\n{profiel.aanbod}\n\nWinkel: {naam}\nWebsite: {lead['website']}\n"
               f"Taal van de mail: {TAALNAAM.get(taal, 'Engels')}\nAfzender (naam onder de mail): {profiel.afzender}\n"
-              + (f"FILMLINK: {film}\nWEBSITE: {profiel.link}" if film else f"Link: {profiel.link}") + "\n\n"
+              + ("Links: geen enkele link in deze mail." if zonder_link else f"Link: {profiel.link}") + "\n\n"
               f"Openbare tekst van hun website:\n\"\"\"\n{tekst}\n\"\"\"\n\n"
               f"Let op: onderwerp en mail allebei volledig in het {TAALNAAM.get(taal, 'Engels')}.")
     data, extra = None, ""
     for _ in range(3):
         try:
-            antwoord = ai(prompt + extra) if ai else _vraag(prompt + extra, SYSTEEM_FILM if film else SYSTEEM)
+            antwoord = ai(prompt + extra) if ai else _vraag(prompt + extra, SYSTEEM_VRAAG if zonder_link else SYSTEEM)
             poging = det._lees_json(antwoord)
             fout = taalcheck.verkeerd(poging["onderwerp"], poging["mail"], taal)
         except Exception:
             continue
-        if not fout and film and (poging["mail"].count(film) != 1 or poging["mail"].count(profiel.link) != 1):
-            extra = "\n\nJe vorige versie was fout: FILMLINK en WEBSITE moeten er allebei precies één keer in staan. Schrijf het opnieuw."
+        if not fout and zonder_link and LINK_IN_TEKST.search(poging["mail"]):
+            extra = "\n\nJe vorige versie was fout: er stond een link of webadres in. Schrijf het opnieuw zonder."
             continue
         if not fout:
             data = poging
@@ -168,7 +170,7 @@ def schrijf_mail(lead, profiel, ai=None, film=""):
     if not data:
         return None     # liever geen brief dan een brief in de verkeerde taal
     mail = data["mail"].strip()
-    if profiel.link and profiel.link not in mail:
+    if profiel.link and not zonder_link and profiel.link not in mail:
         mail += f"\n\n{profiel.link}"
     afmeld = oc.AFMELD_ZIN.get(taal, oc.AFMELD_ZIN["EN"]) + "\n" + oc.afmeld_link(profiel.smtp_user)
     return data["onderwerp"].strip(), f"{mail}\n\n--\n{afmeld}", data["rapport"].strip()
@@ -177,7 +179,7 @@ def schrijf_mail(lead, profiel, ai=None, film=""):
 def _vraag(prompt, opdracht=SYSTEEM):
     from ..ai import MODEL, _client
     from ..methode import met_methode
-    systeem = met_methode(opdracht, "stap 3 binnenkomen (een warme, menselijke eerste zin over hun winkel), stap 4 wakker maken (één herkenbare situatie) en stap 8 afsluiten met één makkelijke vraag. Geen druk. Alleen de gratis proefperiode uit het AANBOD noemen, verder niets gratis. De regels hierboven (kort, JSON) gaan altijd voor de methode.")
+    systeem = met_methode(opdracht, "stap 3 binnenkomen (een warme, menselijke eerste zin over hun winkel), stap 4 wakker maken (één herkenbare situatie) en stap 8 afsluiten met één makkelijke vraag. Geen druk. Alleen gratis noemen wat de regels hierboven toestaan, verder niets gratis. De regels hierboven (kort, JSON) gaan altijd voor de methode.")
     msg = _client().messages.create(model=MODEL, max_tokens=2000, system=systeem,
                                     messages=[{"role": "user", "content": prompt}])
     return "".join(b.text for b in msg.content if getattr(b, "type", "") == "text")
@@ -239,15 +241,6 @@ def eigen_pauze() -> bool:
     return datetime.utcnow().strftime("%Y-%m-%d") < tot
 
 
-# Het voorbeeldfilmpje voor de nieuwe brief: een echt filmpje dat ShopReels maakte, per taal.
-# Leeg = nog geen filmpje. Dan gaan er GEEN eigen brieven uit (ook niet na de pauze). EN geldt als er geen eigen taal is.
-VOORBEELDFILM = {"EN": ""}
-
-
-def voorbeeldfilm(taal: str) -> str:
-    return VOORBEELDFILM.get(taal) or os.environ.get("SA_VOORBEELDFILM", "").strip() or VOORBEELDFILM.get("EN", "")
-
-
 def volgende_variant(db, company_id) -> str:
     """Om en om: de brief die tot nu toe het minst verstuurd is (zo krijgen beide er evenveel)."""
     a, b = (db.query(SALead).filter(SALead.company_id == company_id, SALead.variant == v,
@@ -275,7 +268,7 @@ def herinneringen(db, p, wachtwoord, server, poort, verstuur, reageerde, mislukt
         if _hoort_bij(x.email, reageerde) or x.email.lower() in mislukt:
             continue
         taal = x.taal if x.taal in HERINNERING else "EN"
-        tekst = (HERINNERING[taal].format(link=p.link, afzender=p.afzender)
+        tekst = (HERINNERING[taal].format(afzender=p.afzender)
                  + f"\n\n--\n{oc.AFMELD_ZIN[taal]}\n{oc.afmeld_link(p.smtp_user)}")
         x.herinnerd_op = nu         # eerst vastleggen: liever geen berichtje dan twee
         db.commit()
@@ -359,9 +352,6 @@ def ronde(company_id, zoek=None, ai=None, verstuur=None, log=_log):
                 log("S&A eigen ronde overgeslagen: pauze tot", os.environ.get("SA_EIGEN_PAUZE_TOT", "").strip() or EIGEN_PAUZE_TOT)
                 return
             proef = eigen and eigen_proef()
-            if eigen and not proef and not voorbeeldfilm("EN"):
-                log("S&A eigen ronde overgeslagen: het voorbeeldfilmpje voor de nieuwe brief ontbreekt nog")
-                return
             p.laatste_ronde = datetime.utcnow()
             p.melding = ""
             db.commit()
@@ -406,7 +396,7 @@ def ronde(company_id, zoek=None, ai=None, verstuur=None, log=_log):
             for lead in leads[:aantal]:
                 taal = lead.get("taal", "EN")
                 variant = volgende_variant(db, company_id) if eigen and not proef else ""
-                mail = schrijf_mail(lead, p, ai=ai, film=voorbeeldfilm(taal) if variant == "B" else "")
+                mail = schrijf_mail(lead, p, ai=ai, zonder_link=variant == "B")
                 if not mail:
                     continue
                 onderwerp, tekst, rapport = mail

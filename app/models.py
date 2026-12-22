@@ -203,7 +203,7 @@ class SALead(Base):
     rapport = Column(Text, default="")
     status = Column(String(30), default="verstuurd")  # verstuurd / mislukt
     fout = Column(Text, default="")
-    variant = Column(String(5), default="")     # A = oude korte brief, B = nieuwe brief met voorbeeldfilmpje
+    variant = Column(String(5), default="")     # A = oude korte brief, B = nieuwe brief zonder link
     taal = Column(String(5), default="")
     bericht_id = Column(String(255), default="")
     herinnerd_op = Column(DateTime, nullable=True)
