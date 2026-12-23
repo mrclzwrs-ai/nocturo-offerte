@@ -183,6 +183,9 @@ def koppel_link(platform: str, naam: str, adres: str = "") -> str:
     url = str(r.json().get("url") or "")
     if not url.startswith("https://"):
         raise RuntimeError("Post for Me gaf geen inlogpagina terug")
+    # Instagram houdt alleen /oauth/authorize/ mét schuine streep in de browser; zonder streep opent een iPhone of iPad
+    # de Instagram-app ("Het profiel dat je zoekt bestaat niet"). Zie apple-app-site-association van instagram.com.
+    url = re.sub(r"^(https://(?:www\.)?instagram\.com/oauth/authorize)(?=[?#]|$)", r"\1/", url)
     with SessionLocal() as db:
         db.merge(Instelling(naam="koppelen", waarde=f"{platform}:{_naam(naam)}"))
         db.merge(Instelling(naam="koppelen_adres", waarde=adres))

@@ -150,3 +150,9 @@ def test_terug_naar_het_adres_waar_je_inlogde(z):
     r = b.get(q, headers={"host": B}, follow_redirects=False); assert r.headers["location"] == "https://" + A + q
     r = b.get(q, headers={"host": A}, follow_redirects=False); assert r.headers["location"] == "/beheer/plaatsen"
     PL.koppel_link("instagram", "x", "https://kwaad.nl"); assert PL.terug_adres("https://" + B) == ""
+
+@pytest.mark.parametrize("in_, uit", [("https://www.instagram.com/oauth/authorize?client_id=1&x=a%2Fb", "https://www.instagram.com/oauth/authorize/?client_id=1&x=a%2Fb"),
+    ("https://www.instagram.com/oauth/authorize/?a=1", "https://www.instagram.com/oauth/authorize/?a=1"), ("https://www.tiktok.com/v2/auth/authorize?a=1", "https://www.tiktok.com/v2/auth/authorize?a=1")])
+def test_instagram_blijft_in_de_browser(z, monkeypatch, in_, uit):
+    monkeypatch.setattr(PL.requests, "post", lambda *a, **k: R(200, {"url": in_}))
+    assert PL.koppel_link("instagram", "x") == uit
