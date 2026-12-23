@@ -44,6 +44,7 @@ class _Lezer(HTMLParser):
         super().__init__()
         self.tekst, self.links, self.fotos = [], [], []
         self.titel, self.beschrijving, self._skip, self._in_titel = "", "", 0, False
+        self.koppen, self._in_h1, self.noindex = [], False, False
 
     def handle_starttag(self, tag, attrs):
         a = dict(attrs)
@@ -51,6 +52,9 @@ class _Lezer(HTMLParser):
             self._skip += 1
         elif tag == "title":
             self._in_titel = True
+        elif tag == "h1":
+            self._in_h1 = True
+            self.koppen.append("")
         elif tag == "a" and a.get("href"):
             self.links.append(a["href"])
         elif tag in ("img", "source"):
@@ -67,6 +71,8 @@ class _Lezer(HTMLParser):
                 self.fotos.append(src.strip())
         elif tag == "meta":
             naam = (a.get("name") or a.get("property") or "").lower()
+            if naam in ("robots", "googlebot") and "noindex" in (a.get("content") or "").lower():
+                self.noindex = True
             if naam in ("description", "og:description") and not self.beschrijving:
                 self.beschrijving = a.get("content") or ""
             if naam == "og:image" and a.get("content"):
@@ -77,12 +83,16 @@ class _Lezer(HTMLParser):
             self._skip -= 1
         elif tag == "title":
             self._in_titel = False
+        elif tag == "h1":
+            self._in_h1 = False
 
     def handle_data(self, data):
         if self._skip:
             return
         if self._in_titel:
             self.titel += data.strip()
+        if self._in_h1 and self.koppen:
+            self.koppen[-1] = (self.koppen[-1] + " " + data.strip()).strip()[:200]
         t = data.strip()
         if t:
             self.tekst.append(t)
@@ -174,7 +184,8 @@ def lees_website(start: str) -> dict:
         for naam, dom in SOCIAAL.items():
             if any(h == d or h.endswith("." + d) for d in dom) and naam not in socials:
                 socials[naam] = u
-    return {"start": eind, "paginas": paginas, "fotos": schoon[:24], "socials": socials}
+    return {"start": eind, "paginas": paginas, "fotos": schoon[:24], "socials": socials,
+            "vindbaar": {"hoofdkoppen": hoofd.koppen[:4], "noindex": hoofd.noindex}}
 
 
 # ---------- Claude ----------

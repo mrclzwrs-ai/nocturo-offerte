@@ -1,7 +1,7 @@
 """Alle vaste teksten van het gratis websitecijfer, in 5 talen."""
 _K = ("titel", "intro", "label", "knop", "gratis", "bezig", "stap1", "stap2", "stap3", "stap4", "duurt", "zo", "kosten", "beter",
       "goed", "verder", "verder_t", "proef", "les", "nog", "uitleg", "fout_adres", "fout_vol", "fout_lezen",
-      "binnenkomen", "wakker", "nut", "twijfel", "stap", "contact")
+      "binnenkomen", "wakker", "nut", "twijfel", "stap", "contact", "vindbaar")
 
 TEKST = {
     "nl": dict(zip(_K, (
@@ -18,7 +18,7 @@ TEKST = {
         "Dit lijkt geen webadres. Vul het in zoals: www.jouwwinkel.nl",
         "Er zijn vandaag al veel websites bekeken. Probeer het morgen nog eens.",
         "We konden deze website niet goed lezen. Kijk of het adres klopt en probeer het nog eens.",
-        "Binnenkomen", "Wakker maken", "Nut laten zien", "Twijfel wegnemen", "Duidelijke volgende stap", "Contact houden"))),
+        "Binnenkomen", "Wakker maken", "Nut laten zien", "Twijfel wegnemen", "Duidelijke volgende stap", "Contact houden", "Gevonden worden in Google"))),
     "en": dict(zip(_K, (
         "What score does your website get?",
         "Enter your web address. We look at your site the way a customer does, and you see right away what could be better.",
@@ -33,7 +33,7 @@ TEKST = {
         "That doesn't look like a web address. Enter it like this: www.yourshop.com",
         "Many websites have been checked today. Please try again tomorrow.",
         "We couldn't read this website properly. Check the address and try again.",
-        "First impression", "Sparking interest", "Showing the benefit", "Taking away doubt", "Clear next step", "Staying in touch"))),
+        "First impression", "Sparking interest", "Showing the benefit", "Taking away doubt", "Clear next step", "Staying in touch", "Being found on Google"))),
     "de": dict(zip(_K, (
         "Welche Note bekommt deine Website?",
         "Gib deine Webadresse ein. Wir sehen uns deine Seite an wie ein Kunde, und du siehst sofort, was besser geht.",
@@ -48,7 +48,7 @@ TEKST = {
         "Das sieht nicht nach einer Webadresse aus. Gib sie so ein: www.deinshop.de",
         "Heute wurden schon viele Websites geprüft. Versuch es morgen noch einmal.",
         "Wir konnten diese Website nicht richtig lesen. Prüfe die Adresse und versuch es noch einmal.",
-        "Erster Eindruck", "Interesse wecken", "Nutzen zeigen", "Zweifel nehmen", "Klarer nächster Schritt", "In Kontakt bleiben"))),
+        "Erster Eindruck", "Interesse wecken", "Nutzen zeigen", "Zweifel nehmen", "Klarer nächster Schritt", "In Kontakt bleiben", "Bei Google gefunden werden"))),
     "fr": dict(zip(_K, (
         "Quelle note obtient ton site ?",
         "Entre l'adresse de ton site. Nous le regardons comme un client, et tu vois tout de suite ce qui peut être mieux.",
@@ -63,7 +63,7 @@ TEKST = {
         "Cela ne ressemble pas à une adresse web. Écris-la comme ceci : www.taboutique.fr",
         "Beaucoup de sites ont déjà été vérifiés aujourd'hui. Réessaie demain.",
         "Nous n'avons pas pu bien lire ce site. Vérifie l'adresse et réessaie.",
-        "Première impression", "Éveiller l'envie", "Montrer l'utilité", "Lever les doutes", "Étape suivante claire", "Garder le contact"))),
+        "Première impression", "Éveiller l'envie", "Montrer l'utilité", "Lever les doutes", "Étape suivante claire", "Garder le contact", "Être trouvé sur Google"))),
     "es": dict(zip(_K, (
         "¿Qué nota saca tu web?",
         "Escribe la dirección de tu web. La miramos como lo haría un cliente y ves enseguida qué se puede mejorar.",
@@ -78,5 +78,5 @@ TEKST = {
         "Esto no parece una dirección web. Escríbela así: www.tutienda.es",
         "Hoy ya se han revisado muchas webs. Inténtalo de nuevo mañana.",
         "No hemos podido leer bien esta web. Comprueba la dirección e inténtalo de nuevo.",
-        "Primera impresión", "Despertar interés", "Mostrar la utilidad", "Quitar dudas", "Siguiente paso claro", "Mantener el contacto"))),
+        "Primera impresión", "Despertar interés", "Mostrar la utilidad", "Quitar dudas", "Siguiente paso claro", "Mantener el contacto", "Que te encuentren en Google"))),
 }

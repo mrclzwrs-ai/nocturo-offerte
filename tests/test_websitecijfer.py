@@ -9,7 +9,7 @@ from app.i18n import LANGS
 from app.models import Base, SessionLocal, WebsiteCijfer, engine
 from app.websitecijfer_teksten import TEKST, _K
 
-ANTW = {"cijfers": dict(binnenkomen=4, wakker=5, nut=7, twijfel=4, stap=7, contact=6), "oordeel": "Mooi, <b>maar</b>.",
+ANTW = {"cijfers": dict(binnenkomen=4, wakker=5, nut=7, twijfel=4, stap=7, contact=6, vindbaar=6), "oordeel": "Mooi, <b>maar</b>.",
         "punten": [{"titel": f"Punt {i}", "uitleg": "Uitleg"} for i in range(3)], "goed": "De prijs staat erbij."}
 SITE = {"start": "https://winkel.nl", "paginas": [{"url": "u", "titel": "", "beschrijving": "", "tekst": "x" * 400}], "fotos": [], "socials": {}}
 
@@ -36,7 +36,7 @@ def test_dicht_zonder_proeflink(z):
 def test_hele_weg_en_bewaren(z):
     assert z.get("/websitecijfer?proef=geheim&taal=nl").status_code == 200
     r = z.post("/websitecijfer", data={"url": "winkel.nl"})
-    assert "5,5" in r.text and "Punt 2" in r.text and "&lt;b&gt;" in r.text and "/aanmelden" in r.text
+    assert "5,6" in r.text and "Punt 2" in r.text and "&lt;b&gt;" in r.text and "/aanmelden" in r.text
     assert z.post("/websitecijfer", data={"url": "winkel.nl"}).url == r.url and len(z.n) == 1
 
 
@@ -80,3 +80,21 @@ def test_geen_interne_adressen(monkeypatch):
     gehaald = []
     monkeypatch.setattr(WC.requests, "get", lambda u, **k: gehaald.append(u) or R())
     assert WC._haal("http://1.1.1.1")[0] is None and gehaald == ["http://1.1.1.1"]
+
+
+def test_google_gegevens(monkeypatch):
+    html = '<title>Kaarsen</title><meta name="robots" content="noindex,follow"><h1>Mooie <b>kaarsen</b></h1><p>tekst</p>'
+    monkeypatch.setattr(WC, "_haal", lambda u: (html, "https://w.nl/"))
+    s = WC.lees_website("w.nl")
+    assert s["vindbaar"] == {"hoofdkoppen": ["Mooie kaarsen"], "noindex": True}
+
+
+def test_oude_uitslag_blijft_te_openen(z, monkeypatch):
+    import json
+    monkeypatch.setenv("WEBSITECIJFER_AAN", "1")
+    oud = WG.schoon(ANTW); oud["cijfers"].pop("vindbaar")
+    with SessionLocal() as db:
+        db.add(WebsiteCijfer(token="oud", url="https://w.nl", host="w.nl", lang="nl", status="klaar", result_json=json.dumps(oud))); db.commit()
+    assert z.get("/websitecijfer/oud").status_code == 200
+    z.get("/websitecijfer?taal=nl"); z.post("/websitecijfer", data={"url": "w.nl"})
+    assert len(z.n) == 1
