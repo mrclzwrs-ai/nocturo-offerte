@@ -182,7 +182,7 @@ def in_browser(url: str) -> str:
 def koppel_link(platform: str, naam: str, adres: str = "") -> str:
     """De inlogpagina. Gekoppeld wordt het account dat in deze browser open staat; welk account het moet zijn
     onthouden we, zodat koppel_melding een verkeerd account meteen weer kan loskoppelen."""
-    lijf = {"platform": platform, "external_id": EIGEN, "permissions": ["posts"]}
+    lijf = {"platform": platform, "external_id": EIGEN, "permissions": ["posts", "feeds"]}      # feeds: ook de cijfers lezen
     if platform == "instagram":
         lijf["platform_data"] = {"instagram": {"connection_type": "instagram"}}
     r = requests.post(BASIS + "/social-accounts/auth-url", headers=_kop(), timeout=30, json=lijf)

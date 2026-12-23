@@ -121,7 +121,7 @@ def test_paginas_en_koppelen(z):
     assert "Tekst van film een" in t and "@sell.like.a.human" in t and "GEHEIM" not in t and "ernio" not in t
     r = b.post("/beheer/plaatsen/koppel/instagram", data={"naam": "@Sell.Like.A.Human "}, follow_redirects=False)
     assert r.status_code == 200 and 'location.replace("https://instagram.com/oauth")' in r.text and "<a" not in r.text
-    assert z.koppel == [{"platform": "instagram", "external_id": PL.EIGEN, "permissions": ["posts"], "platform_data": {"instagram": {"connection_type": "instagram"}}}]
+    assert z.koppel == [{"platform": "instagram", "external_id": PL.EIGEN, "permissions": ["posts", "feeds"], "platform_data": {"instagram": {"connection_type": "instagram"}}}]
     b.post("/beheer/plaatsen/koppel/instagram", data={"naam": " "}, follow_redirects=False); assert len(z.koppel) == 1
     r = b.get("/beheer/plaatsen?isSuccess=true&accountIds=goed"); assert "@sell.like.a.human is gekoppeld" in r.text and "isSuccess" not in str(r.url) and not z.weg
     assert "ander Instagram-account open: @zweersmarcel" in b.get("/beheer/plaatsen?isSuccess=true&accountIds=fout").text and z.weg == ["fout"]

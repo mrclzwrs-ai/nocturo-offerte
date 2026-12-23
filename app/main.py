@@ -5,7 +5,7 @@ import json
 import os
 import secrets
 import time
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
@@ -27,6 +27,7 @@ from .sa import klant as SA
 from . import kantoor as K
 from . import logboek as LB
 from . import plaatser as PL
+from . import cijfers as CF
 from .seed import DEMO_EMAIL, ensure_demo
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -60,6 +61,7 @@ def _startup():
         print("Klanten herstarten mislukt:", ex)
     LB.start_dagelijks()
     PL.start()
+    CF.start()
     from . import filmplan as FP
     FP.start()
     VA.start_kloon_opruimer()
@@ -1735,6 +1737,32 @@ def plaatser_koppel(platform: str, request: Request, naam: str = Form(""), db=De
         PL.log(f"koppelen mislukt: {ex}")
         flash(request, "Koppelen lukt nu niet. Zeg het tegen Claude, die kan zien wat er misging.", "fout")
         return go("/beheer/plaatsen")
+
+
+@app.get("/beheer/cijfers", response_class=HTMLResponse)
+def cijfers_pagina(request: Request, week: str = "", db=Depends(get_db)):
+    c = need_admin(request, db)
+    try:
+        w = CF.maandag(date.fromisoformat(week)) if week else CF.maandag()
+    except ValueError:
+        w = CF.maandag()
+    return render(request, "cijfers.html", c, "nl", r=CF.rapport(db, w), weken=CF.weken(db), deze_week=CF.maandag(),
+                  nl=CF.nl, kort=CF._kort)
+
+
+@app.post("/beheer/cijfers/ververs")
+def cijfers_ververs(request: Request, db=Depends(get_db)):
+    need_admin(request, db)
+    try:
+        if not PL.sleutel_aanwezig() or not PL.accounts():
+            flash(request, "Koppel eerst Instagram bij Filmpjes plaatsen.", "fout")
+        else:
+            CF.ophalen()
+            flash(request, "De cijfers zijn bijgewerkt.")
+    except Exception as ex:
+        CF.log(f"bijwerken mislukt: {ex}")
+        flash(request, "Niet alle cijfers konden worden opgehaald. Probeer het later nog eens.", "fout")
+    return go("/beheer/cijfers")
 
 
 @app.post("/beheer/{cid}")

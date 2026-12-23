@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block title %}Nocturo · Cijfers{% endblock %}
+{% macro d(x) %}{{ x.day }} {{ ['jan','feb','mrt','apr','mei','jun','jul','aug','sep','okt','nov','dec'][x.month - 1] }}{% endmacro %}
+{% block content %}
+<p><a href="/beheer">← terug naar beheer</a></p>
+<h1>Cijfers</h1>
+<p class="sub">Week van {{ d(r.week) }} tot en met {{ d(r.eind) }}{% if r.week == deze_week %} (loopt nog){% endif %}</p>
+
+<section class="paneel">
+  <h2 style="margin-top:0">Weekrapport</h2>
+  {% for z in r.zinnen %}<p style="font-size:18px;margin:0 0 10px">{{ z }}</p>
+  {% else %}<p>Er zijn nog geen cijfers van deze week.</p>{% endfor %}
+  {% if r.films and not r.meetbaar %}<p>Koppel Instagram opnieuw en geef toestemming, dan komen ze vanzelf binnen. <a href="/beheer/plaatsen">Naar koppelen</a></p>{% endif %}
+  <form method="post" action="/beheer/cijfers/ververs"><button class="knop lijn klein">Nu bijwerken</button></form>
+</section>
+
+{% if r.films %}
+<section class="paneel">
+  <h2 style="margin-top:0">Je filmpjes</h2>
+  <table class="lijst">
+    <thead><tr><th>Filmpje</th>{% if r.vergelijk %}<th class="r">Deze week</th>{% endif %}<th class="r">Totaal bekeken</th><th class="r verberg-mobiel">Likes</th><th class="r verberg-mobiel">Volgers</th></tr></thead>
+    <tbody>{% for f in r.films %}<tr>
+      <td>{% if f.x.link %}<a href="{{ f.x.link }}" target="_blank" rel="noopener">{{ kort(f.x.tekst) or 'Zonder tekst' }}</a>{% else %}{{ kort(f.x.tekst) or 'Zonder tekst' }}{% endif %}
+        <div class="hint">@{{ f.x.account }}{% if f.x.geplaatst %} · {{ d(f.x.geplaatst) }}{% endif %}{% if f.nieuw %} · nieuw{% endif %}</div></td>
+      {% if r.vergelijk %}<td class="r mono">{{ nl(f.erbij.weergaven) }}</td>{% endif %}
+      <td class="r mono">{{ nl(f.x.weergaven) }}</td><td class="r mono verberg-mobiel">{{ nl(f.x.likes) }}</td><td class="r mono verberg-mobiel">{{ nl(f.x.volgers) }}</td>
+    </tr>{% endfor %}</tbody>
+  </table>
+  <p class="hint" style="margin:14px 0 0">Instagram loopt soms tot twee dagen achter. Een streepje betekent dat Instagram dat cijfer niet doorgeeft.</p>
+</section>
+{% endif %}
+
+{% if r.winkel %}
+<section class="paneel">
+  <h2 style="margin-top:0">ShopReels</h2>
+  <table class="lijst"><tbody>
+    <tr><td>Winkels met de app</td><td class="r mono">{{ nl(r.winkel.winkels) }}</td></tr>
+    <tr><td>Met een abonnement</td><td class="r mono">{{ nl(r.winkel.betalend) }}</td></tr>
+    <tr><td>Filmpjes gemaakt{% if r.winkel_erbij %} <span class="hint">({{ nl(r.winkel_erbij.filmpjes) }} deze week)</span>{% endif %}</td><td class="r mono">{{ nl(r.winkel.filmpjes) }}</td></tr>
+    <tr><td>Filmpjes geplaatst{% if r.winkel_erbij %} <span class="hint">({{ nl(r.winkel_erbij.geplaatst) }} deze week)</span>{% endif %}</td><td class="r mono">{{ nl(r.winkel.geplaatst) }}</td></tr>
+  </tbody></table>
+  <p class="hint" style="margin:14px 0 0">Je eigen testwinkels tellen mee.</p>
+</section>
+{% endif %}
+
+{% if weken|length > 1 %}
+<section class="paneel">
+  <h2 style="margin-top:0">Alle weken</h2>
+  <table class="lijst">
+    <thead><tr><th>Week</th><th class="r">Bekeken</th><th class="r">Volgers</th><th class="r verberg-mobiel">Nieuwe filmpjes</th></tr></thead>
+    <tbody>{% for w in weken %}<tr>
+      <td><a href="/beheer/cijfers?week={{ w.week.isoformat() }}">{{ d(w.week) }} – {{ d(w.eind) }}</a></td>
+      {% if w.vergelijk %}<td class="r mono">{{ nl(w.weergaven) }}</td><td class="r mono">{{ nl(w.volgers) }}</td>{% else %}<td class="r hint">beginstand</td><td class="r mono">–</td>{% endif %}
+      <td class="r mono verberg-mobiel">{{ w.nieuw }}</td>
+    </tr>{% endfor %}</tbody>
+  </table>
+</section>
+{% endif %}
+{% endblock %}
