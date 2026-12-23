@@ -6,16 +6,19 @@ leest dat plan elke paar minuten. Er gaat pas iets online als "akkoord" precies 
 Claude er alleen in nadat Marcel in het gesprek ja heeft gezegd op dat filmpje met die tekst.
 
 Vangnetten:
-- elk filmpje heeft een eigen id en gaat hoogstens één keer naar Zernio (rij in de database vóór het versturen);
+- elk filmpje heeft een eigen id en gaat hoogstens één keer naar Post for Me (rij in de database vóór het versturen);
 - het account moet precies het genoemde account zijn, anders gaat er niets uit;
 - na "geldig_tot" wordt niet meer geplaatst (geen oude filmpjes die later opeens verschijnen);
 - is niet zeker of het gelukt is, dan wordt het "onzeker" en nooit vanzelf opnieuw geprobeerd.
-Alle regels in het logboek beginnen met [PLAATSEN]."""
+Alle regels in het logboek beginnen met [PLAATSEN].
+
+Sinds 23 dec 2026 via Post for Me (vast bedrag per maand, samen met ShopReels) in plaats van Zernio. De accounts van
+het kantoor dragen het kenmerk EIGEN; die van ShopReels dragen de naam van de winkel en worden hier nooit aangeraakt.
+Na het inloggen komt iedereen eerst op shopreelsapp.com/postforme-callback; die stuurt door naar /beheer/plaatsen."""
 import os
 import re
 import threading
 import time
-import uuid
 from datetime import date, datetime
 
 import requests
@@ -24,13 +27,12 @@ from sqlalchemy.exc import IntegrityError
 
 from .models import Base, SessionLocal
 
-BASIS = "https://api.zernio.com/v2"
+BASIS = "https://api.postforme.dev/v1"
 PLAN_URL = os.environ.get("PLAATSPLAN_URL", "https://raw.githubusercontent.com/mrclzwrs-ai/nocturo-offerte/plaatsplan/plaatsplan.json")
-PROFIEL = "nocturo-kantoor"
+EIGEN = "nocturo-kantoor"
 PLATFORMS = {"instagram": "Instagram", "tiktok": "TikTok"}
 KOPPELBAAR = {"instagram"}      # TikTok komt erbij als Instagram goed loopt
 ELKE = 120                      # seconden tussen twee rondes
-WACHT = 2                       # seconden tussen twee keer navragen of een klus bij Zernio klaar is
 MAX_HASHTAGS = 5
 _laatste_log = {}
 
@@ -75,9 +77,9 @@ def sleutel() -> str:
     """De sleutel uit het plakveld op de beheerpagina, anders die van de server."""
     from .sa.klant import ontsleutel
     with SessionLocal() as db:
-        x = db.get(Instelling, "zernio")
+        x = db.get(Instelling, "postforme")
         eigen = ontsleutel(x.waarde) if x else ""
-    return eigen or os.environ.get("ZERNIO_API_KEY", "").strip()
+    return eigen or os.environ.get("POSTFORME_API_KEY", "").strip()
 
 
 def sleutel_aanwezig() -> bool:
@@ -85,73 +87,71 @@ def sleutel_aanwezig() -> bool:
 
 
 def sleutel_bewaren(nieuw: str) -> str:
-    """Probeert de sleutel eerst bij Zernio en bewaart hem dan versleuteld. Geeft een melding, of leeg als het goed is.
+    """Probeert de sleutel eerst bij Post for Me en bewaart hem dan versleuteld. Geeft een melding, of leeg als het goed is.
     De sleutel zelf komt nooit in het logboek of terug op het scherm."""
     from .sa.klant import versleutel
     nieuw = "".join((nieuw or "").split())
-    if not re.fullmatch(r"sk_[A-Za-z0-9_-]{20,200}", nieuw):
-        return "Dit is geen sleutel van Zernio. Hij begint met sk_ en is lang. Kopieer hem nog eens."
+    if not re.fullmatch(r"[A-Za-z0-9._-]{16,300}", nieuw) or nieuw.startswith("http"):
+        return "Dit is geen sleutel van Post for Me. Kopieer hem nog eens."
     try:
-        r = requests.get(BASIS + "/profiles", headers={"Authorization": f"Bearer {nieuw}", "Accept": "application/json"}, timeout=30)
+        r = requests.get(BASIS + "/social-accounts", params={"limit": 1}, timeout=30,
+                         headers={"Authorization": f"Bearer {nieuw}", "Accept": "application/json"})
     except requests.RequestException:
-        return "Zernio geeft nu geen antwoord. Probeer het zo nog eens."
+        return "Post for Me geeft nu geen antwoord. Probeer het zo nog eens."
     if r.status_code in (401, 403):
-        return "Zernio herkent deze sleutel niet. Kopieer hem nog eens, of maak een nieuwe."
+        return "Post for Me herkent deze sleutel niet. Kopieer hem nog eens, of maak een nieuwe."
     if r.status_code >= 400:
-        return "Zernio geeft nu geen goed antwoord. Probeer het zo nog eens."
+        return "Post for Me geeft nu geen goed antwoord. Probeer het zo nog eens."
     with SessionLocal() as db:
-        db.merge(Instelling(naam="zernio", waarde=versleutel(nieuw)))
+        db.merge(Instelling(naam="postforme", waarde=versleutel(nieuw)))
         db.commit()
-    log("sleutel bewaard en goedgekeurd door Zernio")
+    log("sleutel bewaard en goedgekeurd door Post for Me")
     log_accounts()
     return ""
 
 
 def log_accounts():
     try:
-        log("gekoppeld bij Zernio: " + (", ".join(
-            f"{a['platform']} @{a['naam']} [{a['van'] or '?'}, sinds {a['sinds'] or '?'}]{'' if a['goed'] else ' (opnieuw inloggen)'}" for a in alle_accounts()) or "niets"))
+        log("gekoppeld: " + (", ".join(f"{a['platform']} @{a['naam']}{'' if a['goed'] else ' (opnieuw inloggen)'}" for a in accounts()) or "niets"))
     except Exception as ex:
         log(f"accounts opvragen mislukt: {ex}")
 
 
-def _kop(extra=None) -> dict:
-    return {"Authorization": f"Bearer {sleutel()}", "Accept": "application/json", **(extra or {})}
-
-
-def _eenmalig() -> dict:
-    """Versie 2 van Zernio eist bij maken en weghalen een eigen nummer per verzoek."""
-    return {"Idempotency-Key": str(uuid.uuid4())}
+def _kop() -> dict:
+    return {"Authorization": f"Bearer {sleutel()}", "Accept": "application/json"}
 
 
 def _fout(r) -> str:
-    """De foutmelding van Zernio: code en uitleg."""
+    """De foutmelding van Post for Me."""
     try:
-        e = r.json().get("error")
+        m = r.json().get("message")
     except (ValueError, AttributeError):
-        e = None
-    uitleg = f"{e.get('code', '')}: {e.get('message', '')}" if isinstance(e, dict) else r.text
-    return f"Zernio {r.status_code}: {uitleg}"[:300]
+        m = None
+    return f"Post for Me {r.status_code}: {m or r.text}"[:300]
+
+
+class NietGevonden(RuntimeError):
+    pass
 
 
 def _haal(pad: str, **params) -> dict:
     r = requests.get(BASIS + pad, headers=_kop(), params=params, timeout=30)
+    if r.status_code == 404:
+        raise NietGevonden(_fout(r))
     if r.status_code >= 400:
         raise RuntimeError(_fout(r))
     return r.json()
 
 
 def _lijst(pad: str, **params) -> list:
-    """Alle regels van een lijst; Zernio geeft er hoogstens 100 per keer."""
-    uit, verder = [], {}
-    for _ in range(50):
-        d = _haal(pad, limit=100, **params, **verder)
-        uit += d.get("data") or []
-        blad = d.get("pagination") or {}
-        if not blad.get("hasMore") or not blad.get("nextCursor"):
+    """Alle regels van een lijst, per 50."""
+    uit = []
+    for blad in range(50):
+        regels = _haal(pad, limit=50, offset=blad * 50, **params).get("data") or []
+        uit += regels
+        if len(regels) < 50:
             return uit
-        verder = {"cursor": blad["nextCursor"]}
-    raise RuntimeError(f"Zernio: de lijst {pad} houdt niet op")
+    raise RuntimeError(f"Post for Me: de lijst {pad} houdt niet op")
 
 
 def _id(d) -> str:
@@ -159,98 +159,74 @@ def _id(d) -> str:
 
 
 # ---------- accounts ----------
-def profiel_id() -> str:
-    """Het eigen vakje van het kantoor bij Zernio, los van de ShopReels-winkels."""
-    for p in _lijst("/profiles"):
-        if p.get("name") == PROFIEL:
-            return _id(p)
-    r = requests.post(BASIS + "/profiles", headers=_kop(_eenmalig()), json={"name": PROFIEL}, timeout=30)
-    d = r.json() if r.content else {}
-    pid = ((d.get("error") or {}).get("details") or {}).get("existingProfileId") if r.status_code == 409 else _id(d)
-    if not pid:
-        raise RuntimeError(f"Zernio gaf geen profiel terug ({r.status_code})")
-    return str(pid)
+def _account(a: dict) -> dict:
+    # het antwoord bevat ook de inlogsleutels van het account: alleen deze velden gebruiken we
+    return {"id": _id(a), "platform": "tiktok" if a.get("platform") == "tiktok_business" else a.get("platform") or "",
+            "naam": _naam(a.get("username")), "goed": a.get("status") == "connected", "van": a.get("external_id") or ""}
 
 
 def accounts() -> list:
-    lijst = _lijst("/accounts", profileId=profiel_id())
-    return [{"id": _id(a), "platform": a.get("platform") or "", "naam": _naam(a.get("username")),
-             "goed": _goed(a)}
-            for a in lijst if _id(a)]
+    """De accounts van het kantoor zelf, nooit die van de ShopReels-winkels."""
+    return [a for a in map(_account, _lijst("/social-accounts", external_id=EIGEN)) if a["id"] and a["van"] == EIGEN]
 
 
-def alle_accounts() -> list:
-    """Alles wat aan deze Zernio hangt (ook van ShopReels), om te zien wat een extra account kost."""
-    namen = {_id(p): str(p.get("name") or "") for p in _lijst("/profiles")}
-    return [{"id": _id(a), "platform": a.get("platform") or "", "naam": _naam(a.get("username")), "goed": _goed(a),
-             "van": namen.get(str(a.get("profileId") or ""), ""), "sinds": str(a.get("createdAt") or "")[:10]}
-            for a in _lijst("/accounts")]
-
-
-def loskoppelen(account_id: str, naam: str) -> str:
-    """Haalt één account bij Zernio weg. De naam moet kloppen met het id, anders gebeurt er niets."""
-    a = next((x for x in alle_accounts() if x["id"] == account_id), None)
-    if not a or a["naam"] != _naam(naam):
-        return "Dit account staat niet meer in de lijst."
-    r = requests.delete(f"{BASIS}/accounts/{account_id}", headers=_kop(_eenmalig()), timeout=30)
-    fout = _fout(r) if r.status_code >= 400 else _klus_fout(r.json())
-    if fout:
-        log(f"loskoppelen mislukt: {a['platform']} @{a['naam']} | {fout}")
-        return "Loskoppelen lukte niet. Zeg het tegen Claude, die kan zien wat er misging."
-    log(f"losgekoppeld: {a['platform']} @{a['naam']} (van {a['van'] or '?'})")
-    return ""
-
-
-def _klus_fout(klus: dict) -> str:
-    """Loskoppelen is bij Zernio een klus die nog even doorloopt. Wacht kort op de uitslag; leeg als het goed is.
-    Duurt het langer, dan maakt Zernio hem zelf af."""
-    for _ in range(10):
-        if klus.get("status") == "succeeded":
-            return ""
-        if klus.get("status") == "failed":
-            return "; ".join(str(e.get("message") or "") for e in klus.get("errors") or [])[:300] or "mislukt"
-        time.sleep(WACHT)
-        klus = _haal(f"/jobs/{klus['id']}")
-    return ""
-
-
-def _goed(a: dict) -> bool:
-    """Kan er nu op geplaatst worden?"""
-    return a.get("status") == "connected" and a.get("isEnabled") is not False and not a.get("needsReconnection")
-
-
-def koppel_link(platform: str, terug: str, naam: str = "", opnieuw: bool = False) -> str:
-    """De inlogpagina. Gewoon: het account dat in deze browser open staat, zonder wachtwoord. opnieuw=True:
-    Instagram vraagt naam en wachtwoord. Een ander account dan het gevraagde wordt in beide gevallen geweigerd."""
-    extra = {"forceReauth": True} if platform == "instagram" and opnieuw else {}
-    if _naam(naam):
-        extra["expectedUsername"] = _naam(naam)
-    r = requests.post(BASIS + "/connections", headers=_kop(), timeout=30,
-                      json={"platform": platform, "profileId": profiel_id(), "redirectUrl": terug, **extra})
+def koppel_link(platform: str, naam: str) -> str:
+    """De inlogpagina. Gekoppeld wordt het account dat in deze browser open staat; welk account het moet zijn
+    onthouden we, zodat koppel_melding een verkeerd account meteen weer kan loskoppelen."""
+    lijf = {"platform": platform, "external_id": EIGEN, "permissions": ["posts"]}
+    if platform == "instagram":
+        lijf["platform_data"] = {"instagram": {"connection_type": "instagram"}}
+    r = requests.post(BASIS + "/social-accounts/auth-url", headers=_kop(), timeout=30, json=lijf)
     if r.status_code >= 400:
         raise RuntimeError(_fout(r))
-    d = r.json()
-    if d.get("status") == "connected":      # Zernio had de toestemming nog: er is geen inlogpagina nodig
-        return terug + "?connected=" + platform
-    url = str(d.get("authUrl") or "")
+    url = str(r.json().get("url") or "")
     if not url.startswith("https://"):
-        raise RuntimeError("Zernio gaf geen inlogpagina terug")
+        raise RuntimeError("Post for Me gaf geen inlogpagina terug")
+    with SessionLocal() as db:
+        db.merge(Instelling(naam="koppelen", waarde=f"{platform}:{_naam(naam)}"))
+        db.commit()
     return url
 
 
 def koppel_melding(q) -> tuple:
     """(tekst, soort) bij terugkomst van het inloggen, of ("", "") als er niets te melden is."""
-    if q.get("error"):
-        log(f"koppelen niet gelukt: {q.get('platform', '')} | {q.get('error')} | {str(q.get('error_message') or '')[:200]}")
-        if q.get("error") == "account_mismatch":
-            return "Er stond een ander Instagram-account open dan je had ingevuld. Er is niets gekoppeld. Zet het vinkje bij \"meer dan één account\" aan en probeer het nog eens.", "fout"
-        if q.get("error") == "oauth_denied":
+    if "isSuccess" not in q:
+        return "", ""
+    with SessionLocal() as db:
+        x = db.get(Instelling, "koppelen")
+        platform, _, gevraagd = (x.waarde if x else "").partition(":")
+    fout = str(q.get("error") or "")[:200]
+    nieuw = []
+    for aid in [i for i in str(q.get("accountIds") or "").split(",") if re.fullmatch(r"[\w-]{1,80}", i)][:20]:
+        a = _account(_haal(f"/social-accounts/{aid}"))
+        if a["van"] == EIGEN and a["goed"]:
+            nieuw.append(a)
+    if not nieuw:
+        log(f"koppelen niet gelukt: {platform} | {fout}")
+        if re.search("denied|cancel", fout, re.I):
             return "Er is geen toestemming gegeven, dus er is niets gekoppeld.", "fout"
+        if "external id already exists" in fout.lower():
+            return "Dit account is al gekoppeld aan een winkel in ShopReels. Zeg het tegen Claude.", "fout"
         return "Koppelen is niet gelukt. Zeg het tegen Claude, die kan zien wat er misging.", "fout"
-    if q.get("connected"):
-        log(f"gekoppeld: {q.get('connected')} @{_naam(q.get('username'))}")
-        return f"@{_naam(q.get('username'))} is gekoppeld." if q.get("username") else "Het account is gekoppeld.", "ok"
-    return "", ""
+    if platform == "instagram" and gevraagd and all(a["naam"] != gevraagd for a in nieuw):
+        for a in nieuw:
+            # alleen weer loskoppelen als het plan dit account nergens voor gebruikt
+            if a["naam"] not in _in_gebruik():
+                r = requests.post(f"{BASIS}/social-accounts/{a['id']}/disconnect", headers=_kop(), timeout=30)
+                if r.status_code >= 400:
+                    raise RuntimeError(_fout(r))
+        log(f"verkeerd account: {nieuw[0]['naam']} in plaats van {gevraagd}")
+        return (f"Er stond een ander Instagram-account open: @{nieuw[0]['naam']}. @{gevraagd} is dus nog niet gekoppeld. "
+                "Wissel eerst op instagram.com naar het goede account en probeer het nog eens."), "fout"
+    log("gekoppeld: " + ", ".join(f"{a['platform']} @{a['naam']}" for a in nieuw))
+    return ", ".join("@" + a["naam"] for a in nieuw) + " is gekoppeld.", "ok"
+
+
+def _in_gebruik() -> set:
+    try:
+        return {_naam(i.get("account")) for i in lees_plan() if isinstance(i, dict)}
+    except Exception:
+        return set()
 
 
 def _naam(x) -> str:
@@ -301,14 +277,11 @@ def lees_plan() -> list:
 
 # ---------- plaatsen ----------
 def _verstuur(item: dict, account_id: str) -> dict:
-    """Eén verzoek aan Zernio. Geeft {status, post_id, link, fout}."""
+    """Eén verzoek aan Post for Me. Geeft {status, post_id, link, fout}."""
+    lijf = {"caption": item["tekst"].strip(), "external_id": item["id"], "media": [{"url": item["film"]}], "social_accounts": [account_id],
+            "platform_configurations": {"instagram": {"placement": "reels", "share_to_feed": True}, "tiktok": {"privacy_status": "public"}}}
     try:
-        r = requests.post(
-            BASIS + "/posts",
-            headers=_kop({"Idempotency-Key": str(uuid.uuid5(uuid.NAMESPACE_URL, "nocturo-plaatsing:" + item["id"]))}),
-            json={"content": item["tekst"].strip(), "mediaItems": [{"type": "video", "url": item["film"]}],
-                  "platforms": [{"platform": item["platform"], "accountId": account_id}], "publishNow": True},
-            timeout=(15, 600))
+        r = requests.post(BASIS + "/social-posts", headers=_kop(), json=lijf, timeout=(15, 120))
     except requests.ConnectTimeout as ex:
         return {"status": "mislukt", "fout": f"geen verbinding: {ex}"}
     except requests.RequestException as ex:
@@ -321,20 +294,23 @@ def _verstuur(item: dict, account_id: str) -> dict:
         raise Onzeker(_fout(r))
     if r.status_code >= 400:
         return {"status": "mislukt", "fout": _fout(r)}
-    # versie 2 antwoordt meteen (202) en plaatst daarna: de uitslag komt bij het navragen
-    return _uitslag(d)
+    if not _id(d):
+        raise Onzeker("geen nummer van het bericht teruggekregen")
+    # Post for Me plaatst daarna zelf: de uitslag komt bij het navragen
+    return {"status": "bezig", "post_id": _id(d), "link": "", "fout": ""}
 
 
-def _uitslag(post: dict) -> dict:
-    deel = (post.get("platforms") or [{}])[0] or {}
-    uit = {"post_id": _id(post), "link": str(deel.get("platformPostUrl") or ""), "fout": ""}
-    staat = deel.get("status") or post.get("status")
-    if staat == "published":
-        return {**uit, "status": "geplaatst"}
-    if staat in ("failed", "cancelled"):
-        return {**uit, "status": "mislukt", "fout": str((deel.get("error") or {}).get("message") or "mislukt")[:500]}
-    # nog bezig, of Zernio probeert het zelf nog eens: later navragen, niet opnieuw versturen
-    return {**uit, "status": "bezig" if uit["post_id"] else "onzeker", "fout": f"stand bij Zernio: {staat}"}
+def _uitslag(post_id: str) -> dict:
+    """Hoe het met een verstuurd filmpje staat: {"status": "bezig"} zolang er nog geen uitslag is."""
+    regels = [r for r in _haal("/social-post-results", post_id=post_id, limit=10).get("data") or [] if str(r.get("post_id")) == post_id]
+    if not regels:
+        return {"status": "bezig"}
+    u = regels[0]
+    if u.get("success") is True:
+        return {"status": "geplaatst", "link": str((u.get("platform_data") or {}).get("url") or ""), "fout": ""}
+    f = u.get("error")
+    f = f.get("message") or str(f) if isinstance(f, dict) else str(f or "mislukt")
+    return {"status": "mislukt", "fout": f[:500]}
 
 
 def _bewaar(db, p: Plaatsing, uit: dict):
@@ -346,15 +322,20 @@ def _bewaar(db, p: Plaatsing, uit: dict):
 
 
 def navragen(db):
-    """Filmpjes die nog onderweg waren: vraag Zernio hoe het staat."""
+    """Filmpjes die nog onderweg waren: vraag Post for Me hoe het staat."""
     for p in db.query(Plaatsing).filter(Plaatsing.status == "bezig").all():
         oud = (datetime.utcnow() - p.created_at).total_seconds()
         if not p.post_id:
             if oud > 900:       # het kantoor is herstart midden in het versturen
                 _bewaar(db, p, {"status": "onzeker", "fout": "onderbroken tijdens het versturen; eerst op het account kijken"})
             continue
-        uit = _uitslag(_haal(f"/posts/{p.post_id}"))
-        if uit["status"] in ("geplaatst", "mislukt"):
+        try:
+            uit = _uitslag(p.post_id)
+        except NietGevonden as ex:
+            uit = {"status": "onzeker", "fout": str(ex)}
+        if uit["status"] == "bezig" and oud > 6 * 3600:
+            uit = {"status": "onzeker", "fout": "na zes uur nog geen uitslag; eerst op het account kijken"}
+        if uit["status"] != "bezig":
             _bewaar(db, p, uit)
 
 
@@ -417,7 +398,7 @@ def start():
     def loop():
         time.sleep(45)
         try:
-            log("aan" if sleutel_aanwezig() else "uit: de sleutel van Zernio ontbreekt nog")
+            log("aan" if sleutel_aanwezig() else "uit: de sleutel van Post for Me ontbreekt nog")
             if sleutel_aanwezig():
                 log_accounts()
         except Exception as ex:

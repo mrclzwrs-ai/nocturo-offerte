@@ -1678,24 +1678,27 @@ def admin_page(request: Request, db=Depends(get_db)):
 @app.get("/beheer/plaatsen", response_class=HTMLResponse)
 def plaatser_pagina(request: Request, db=Depends(get_db)):
     c = need_admin(request, db)
-    tekst, soort = PL.koppel_melding(request.query_params)
+    try:
+        tekst, soort = PL.koppel_melding(request.query_params)
+    except Exception as ex:
+        PL.log(f"terugkomst van het inloggen mislukt: {ex}")
+        tekst, soort = "Post for Me geeft nu geen antwoord. Kijk hieronder of het account erbij staat.", "fout"
     if tekst:       # terug van het inloggen: melding laten zien en het adres weer schoon maken
         flash(request, tekst, soort)
         return go("/beheer/plaatsen")
-    lijst, alles, filmpjes, fout = [], [], [], ""
+    lijst, filmpjes, fout = [], [], ""
     if PL.sleutel_aanwezig():
         try:
             lijst = PL.accounts()
-            alles = PL.alle_accounts()
         except Exception as ex:
             PL.log(f"accounts opvragen mislukt: {ex}")
-            fout = "Zernio geeft nu geen antwoord. Probeer het zo nog eens."
+            fout = "Post for Me geeft nu geen antwoord. Probeer het zo nog eens."
     try:
         filmpjes = PL.overzicht(db)
     except Exception as ex:
         PL.log(f"plan lezen mislukt: {ex}")
     return render(request, "plaatser.html", c, c.lang, sleutel=PL.sleutel_aanwezig(), accounts=lijst,
-                  alles=alles, filmpjes=filmpjes, fout=fout,
+                  filmpjes=filmpjes, fout=fout,
                   volgende=next((f["account"] for f in filmpjes if f["platform"] == "Instagram"
                                  and f["account"] not in [x["naam"] for x in lijst]), ""))
 
@@ -1711,20 +1714,8 @@ def plaatser_sleutel(request: Request, sleutel: str = Form(""), db=Depends(get_d
     return go("/beheer/plaatsen")
 
 
-@app.post("/beheer/plaatsen/los")
-def plaatser_los(request: Request, account: str = Form(""), naam: str = Form(""), db=Depends(get_db)):
-    need_admin(request, db)
-    try:
-        fout = PL.loskoppelen(account, naam)
-    except Exception as ex:
-        PL.log(f"loskoppelen mislukt: {ex}")
-        fout = "Zernio geeft nu geen antwoord. Probeer het zo nog eens."
-    flash(request, fout or f"@{naam} is losgekoppeld.", "fout" if fout else "ok")
-    return go("/beheer/plaatsen")
-
-
 @app.post("/beheer/plaatsen/koppel/{platform}")
-def plaatser_koppel(platform: str, request: Request, naam: str = Form(""), hoe: str = Form("open"), db=Depends(get_db)):
+def plaatser_koppel(platform: str, request: Request, naam: str = Form(""), db=Depends(get_db)):
     need_admin(request, db)
     if not naam.strip():
         flash(request, "Vul eerst in welk account je wilt koppelen.", "fout")
@@ -1732,7 +1723,7 @@ def plaatser_koppel(platform: str, request: Request, naam: str = Form(""), hoe: 
     if platform not in PL.KOPPELBAAR or not PL.sleutel_aanwezig():
         raise HTTPException(404)
     try:
-        return go(PL.koppel_link(platform, base_url(request) + "/beheer/plaatsen", naam, hoe == "wachtwoord"))
+        return go(PL.koppel_link(platform, naam))
     except Exception as ex:
         PL.log(f"koppelen mislukt: {ex}")
         flash(request, "Koppelen lukt nu niet. Zeg het tegen Claude, die kan zien wat er misging.", "fout")
