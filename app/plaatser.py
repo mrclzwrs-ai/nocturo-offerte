@@ -299,7 +299,7 @@ def lees_plan() -> list:
 def _verstuur(item: dict, account_id: str) -> dict:
     """Eén verzoek aan Post for Me. Geeft {status, post_id, link, fout}."""
     lijf = {"caption": item["tekst"].strip(), "external_id": item["id"], "media": [{"url": item["film"]}], "social_accounts": [account_id],
-            "platform_configurations": {"instagram": {"placement": "reels", "share_to_feed": True}, "tiktok": {"privacy_status": "public"}}}
+            "platform_configurations": {"instagram": {"placement": "reels", "share_to_feed": True}, "tiktok": {"privacy_status": "public", "is_ai_generated": True}}}
     try:
         r = requests.post(BASIS + "/social-posts", headers=_kop(), json=lijf, timeout=(15, 120))
     except requests.ConnectTimeout as ex:
