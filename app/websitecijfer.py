@@ -60,8 +60,8 @@ def _taal(request: Request) -> str:
 
 def _pagina(request: Request, lang: str, code: int = 200, **ctx):
     ctx.update(request=request, lang=lang, langs=LANGS, X=TEKST[lang],
-               les="https://verkopenblijftmensenwerk.nl/lesson-0/" if lang == "en"
-               else "https://payhip.com/Verkopenblijftmensenwerk")
+               les="https://verkopenblijftmensenwerk.nl/lesson-0/" if lang != "nl"
+               else "https://payhip.com/b/Ryw2M")
     return templates.TemplateResponse(request, "websitecijfer.html", ctx, status_code=code,
                                       headers={"X-Robots-Tag": "noindex", "Referrer-Policy": "same-origin"})
 
