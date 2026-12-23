@@ -1677,6 +1677,10 @@ def admin_page(request: Request, db=Depends(get_db)):
 # ---------- de plaatsmachine: Marcels eigen filmpjes rechtstreeks op sociale media ----------
 @app.get("/beheer/plaatsen", response_class=HTMLResponse)
 def plaatser_pagina(request: Request, db=Depends(get_db)):
+    if "isSuccess" in request.query_params:
+        ander = PL.terug_adres(base_url(request))
+        if ander:
+            return go(f"{ander}/beheer/plaatsen?{request.url.query}")
     c = need_admin(request, db)
     try:
         tekst, soort = PL.koppel_melding(request.query_params)
@@ -1723,7 +1727,7 @@ def plaatser_koppel(platform: str, request: Request, naam: str = Form(""), db=De
     if platform not in PL.KOPPELBAAR or not PL.sleutel_aanwezig():
         raise HTTPException(404)
     try:
-        return go(PL.koppel_link(platform, naam))
+        return go(PL.koppel_link(platform, naam, base_url(request)))
     except Exception as ex:
         PL.log(f"koppelen mislukt: {ex}")
         flash(request, "Koppelen lukt nu niet. Zeg het tegen Claude, die kan zien wat er misging.", "fout")

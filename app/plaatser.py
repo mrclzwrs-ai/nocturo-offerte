@@ -30,6 +30,7 @@ from .models import Base, SessionLocal
 BASIS = "https://api.postforme.dev/v1"
 PLAN_URL = os.environ.get("PLAATSPLAN_URL", "https://raw.githubusercontent.com/mrclzwrs-ai/nocturo-offerte/plaatsplan/plaatsplan.json")
 EIGEN = "nocturo-kantoor"
+ADRESSEN = {"https://office.nocturoapps.com", "https://nocturo-offerte.onrender.com"}
 PLATFORMS = {"instagram": "Instagram", "tiktok": "TikTok"}
 KOPPELBAAR = {"instagram"}      # TikTok komt erbij als Instagram goed loopt
 ELKE = 120                      # seconden tussen twee rondes
@@ -170,7 +171,7 @@ def accounts() -> list:
     return [a for a in map(_account, _lijst("/social-accounts", external_id=EIGEN)) if a["id"] and a["van"] == EIGEN]
 
 
-def koppel_link(platform: str, naam: str) -> str:
+def koppel_link(platform: str, naam: str, adres: str = "") -> str:
     """De inlogpagina. Gekoppeld wordt het account dat in deze browser open staat; welk account het moet zijn
     onthouden we, zodat koppel_melding een verkeerd account meteen weer kan loskoppelen."""
     lijf = {"platform": platform, "external_id": EIGEN, "permissions": ["posts"]}
@@ -184,8 +185,18 @@ def koppel_link(platform: str, naam: str) -> str:
         raise RuntimeError("Post for Me gaf geen inlogpagina terug")
     with SessionLocal() as db:
         db.merge(Instelling(naam="koppelen", waarde=f"{platform}:{_naam(naam)}"))
+        db.merge(Instelling(naam="koppelen_adres", waarde=adres))
         db.commit()
     return url
+
+
+def terug_adres(hier: str) -> str:
+    """Het kantoor heeft twee adressen en je bent er maar op één ingelogd: geeft het adres waar het koppelen begon,
+    of leeg als je daar al bent."""
+    with SessionLocal() as db:
+        x = db.get(Instelling, "koppelen_adres")
+        adres = x.waarde if x else ""
+    return adres if adres in ADRESSEN and hier in ADRESSEN and adres != hier else ""
 
 
 def koppel_melding(q) -> tuple:
