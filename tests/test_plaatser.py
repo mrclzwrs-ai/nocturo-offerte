@@ -144,12 +144,9 @@ def test_afgekeurde_sleutel_niet_bewaard(z, monkeypatch):
     monkeypatch.delenv("POSTFORME_API_KEY"); monkeypatch.setattr(PL.requests, "get", lambda *a, **k: R(401, {}))
     assert "herkent" in PL.sleutel_bewaren(SL) and not PL.sleutel_aanwezig()
 
-def test_terug_naar_het_adres_waar_je_inlogde(z, monkeypatch):
-    b = inlog("baas@x.nl"); A, B = "https://office.nocturoapps.com", "https://nocturo-offerte.onrender.com"
-    PL.koppel_link("instagram", "sell.like.a.human", A)
-    monkeypatch.setattr(M, "base_url", lambda r: B)
-    r = b.get("/beheer/plaatsen?isSuccess=true&accountIds=goed", follow_redirects=False)
-    assert r.headers["location"] == A + "/beheer/plaatsen?isSuccess=true&accountIds=goed"
-    monkeypatch.setattr(M, "base_url", lambda r: A)
-    assert "is gekoppeld" in b.get("/beheer/plaatsen?isSuccess=true&accountIds=goed").text
-    PL.koppel_link("instagram", "x", "https://kwaad.nl"); assert PL.terug_adres(B) == ""
+def test_terug_naar_het_adres_waar_je_inlogde(z):
+    b = inlog("baas@x.nl"); A, B = "office.nocturoapps.com", "nocturo-offerte.onrender.com"; q = "/beheer/plaatsen?isSuccess=true&accountIds=goed"
+    PL.koppel_link("instagram", "sell.like.a.human", "https://" + A)
+    r = b.get(q, headers={"host": B}, follow_redirects=False); assert r.headers["location"] == "https://" + A + q
+    r = b.get(q, headers={"host": A}, follow_redirects=False); assert r.headers["location"] == "/beheer/plaatsen"
+    PL.koppel_link("instagram", "x", "https://kwaad.nl"); assert PL.terug_adres("https://" + B) == ""
