@@ -20,6 +20,7 @@ import re
 import threading
 import time
 from datetime import date, datetime
+from urllib.parse import parse_qsl, urljoin, urlsplit
 
 import requests
 from sqlalchemy import Column, DateTime, Integer, String, Text
@@ -109,6 +110,32 @@ def sleutel_bewaren(nieuw: str) -> str:
     log("sleutel bewaard en goedgekeurd door Post for Me")
     log_accounts()
     return ""
+
+
+def vorm(url: str) -> str:
+    """Een adres voor het logboek: alleen server, pad en de namen van de velden, nooit de waarden."""
+    d = urlsplit(url)
+    return f"{d.netloc}{d.path}?{','.join(k for k, _ in parse_qsl(d.query, keep_blank_values=True))}{'#' + d.fragment if d.fragment else ''}"
+
+
+def log_inlogroute():
+    """Eenmalig bij het starten: langs welke adressen loopt het inloggen op een iPad? Eén ervan opent de Instagram-app."""
+    for platform in ("instagram", "tiktok", "facebook", "youtube"):
+        try:
+            lijf = {"platform": platform, "external_id": EIGEN, "permissions": ["posts"]}
+            if platform == "instagram":
+                lijf["platform_data"] = {"instagram": {"connection_type": "instagram"}}
+            url = str(requests.post(BASIS + "/social-accounts/auth-url", headers=_kop(), timeout=30, json=lijf).json().get("url") or "")
+            log(f"route {platform} 0: {vorm(url)}")
+            for i in range(1, 7):
+                r = requests.get(url, timeout=20, allow_redirects=False, headers={"User-Agent": "Mozilla/5.0 (iPad; CPU OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1"})
+                if not r.headers.get("location"):
+                    log(f"route {platform} {i}: klaar {r.status_code}")
+                    break
+                url = urljoin(url, r.headers["location"])
+                log(f"route {platform} {i}: {r.status_code} -> {vorm(url)}")
+        except Exception as ex:
+            log(f"route {platform} mislukt: {type(ex).__name__}")
 
 
 def log_accounts():
@@ -415,6 +442,7 @@ def start():
             log("aan" if sleutel_aanwezig() else "uit: de sleutel van Post for Me ontbreekt nog")
             if sleutel_aanwezig():
                 log_accounts()
+                log_inlogroute()
         except Exception as ex:
             log(f"start mislukt: {ex}")
         while True:
