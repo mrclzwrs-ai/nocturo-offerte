@@ -1727,7 +1727,10 @@ def plaatser_koppel(platform: str, request: Request, naam: str = Form(""), db=De
     if platform not in PL.KOPPELBAAR or not PL.sleutel_aanwezig():
         raise HTTPException(404)
     try:
-        return go(PL.koppel_link(platform, naam, f"https://{request.url.hostname}"))
+        url = PL.koppel_link(platform, naam, f"https://{request.url.hostname}")
+        # Niet meteen doorsturen: na een tik opent een iPad of iPhone de Instagram-app, en die kent de koppelpagina
+        # niet. Gaat de pagina na een paar tellen vanzelf verder, dan blijft hij in de browser.
+        return render(request, "doorsturen.html", None, "nl", url=url)
     except Exception as ex:
         PL.log(f"koppelen mislukt: {ex}")
         flash(request, "Koppelen lukt nu niet. Zeg het tegen Claude, die kan zien wat er misging.", "fout")
