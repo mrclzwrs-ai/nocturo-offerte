@@ -171,6 +171,14 @@ def accounts() -> list:
     return [a for a in map(_account, _lijst("/social-accounts", external_id=EIGEN)) if a["id"] and a["van"] == EIGEN]
 
 
+def in_browser(url: str) -> str:
+    """Instagram claimt zijn adressen op een iPhone of iPad voor de eigen app, die de inlogpagina niet kent ("Het profiel
+    dat je zoekt bestaat niet"). Twee uitzonderingen uit hun apple-app-site-association: /oauth/authorize/ mét schuine
+    streep, en elk adres met #weblink. Dat laatste reist mee met doorsturingen, zoals naar /consent/ als je al ingelogd bent."""
+    m = re.match(r"^https://(?:www\.)?instagram\.com/oauth/authorize/?(\?[^#]*)?(?:#.*)?$", url)
+    return f"https://www.instagram.com/oauth/authorize/{m.group(1) or ''}#weblink" if m else url
+
+
 def koppel_link(platform: str, naam: str, adres: str = "") -> str:
     """De inlogpagina. Gekoppeld wordt het account dat in deze browser open staat; welk account het moet zijn
     onthouden we, zodat koppel_melding een verkeerd account meteen weer kan loskoppelen."""
@@ -183,9 +191,7 @@ def koppel_link(platform: str, naam: str, adres: str = "") -> str:
     url = str(r.json().get("url") or "")
     if not url.startswith("https://"):
         raise RuntimeError("Post for Me gaf geen inlogpagina terug")
-    # Instagram houdt alleen /oauth/authorize/ mét schuine streep in de browser; zonder streep opent een iPhone of iPad
-    # de Instagram-app ("Het profiel dat je zoekt bestaat niet"). Zie apple-app-site-association van instagram.com.
-    url = re.sub(r"^(https://(?:www\.)?instagram\.com/oauth/authorize)(?=[?#]|$)", r"\1/", url)
+    url = in_browser(url)
     with SessionLocal() as db:
         db.merge(Instelling(naam="koppelen", waarde=f"{platform}:{_naam(naam)}"))
         db.merge(Instelling(naam="koppelen_adres", waarde=adres))
