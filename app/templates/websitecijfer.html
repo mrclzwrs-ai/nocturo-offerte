@@ -1,0 +1,55 @@
+<!DOCTYPE html><html lang="{{ lang }}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex"><title>{{ X.titel }} · Nocturo</title>
+<style>
+:root{--bg:#F7F4EE;--wit:#fff;--lijn:#E7E1D6;--tekst:#1F2A33;--grijs:#5F6C78;--turq:#128270;--zacht:#E3F3EF;--oranje:#EE8A3C}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tekst);font:18px/1.55 Inter,system-ui,sans-serif}
+main{max-width:640px;margin:0 auto;padding:36px 20px 60px}
+h1{font-size:33px;line-height:1.15;margin:0 0 12px;letter-spacing:-.01em;text-wrap:balance}h2{font-size:22px;line-height:1.25;margin:34px 0 12px}
+p{margin:0 0 16px}.grijs{color:var(--grijs)}
+form{display:flex;flex-direction:column;gap:10px;margin:22px 0 10px}
+label{font-weight:600}input{font:inherit;padding:15px 16px;border:1.5px solid #C9C1B2;border-radius:12px;background:#fff;width:100%;color:inherit}
+input:focus-visible,.knop:focus-visible{outline:3px solid var(--oranje);outline-offset:2px}
+.knop{display:block;width:100%;text-align:center;font-family:inherit;font-size:18px;line-height:1.3;font-weight:600;background:var(--turq);color:#fff;border:0;border-radius:12px;padding:16px;cursor:pointer;text-decoration:none}
+.klein{font-size:15px;color:var(--grijs)}
+#bezig p{padding:15px 16px;background:var(--wit);border:1px solid var(--lijn);border-radius:12px;margin:0 0 10px;opacity:.35;transition:opacity .4s}#bezig p.aan{opacity:1}
+.cijfer{display:flex;align-items:center;gap:20px;margin:4px 0 8px}.cijfer b{font-size:84px;line-height:1;letter-spacing:-.04em;color:#B4530F}.cijfer span{font-size:19px;line-height:1.4}
+.rij{display:grid;grid-template-columns:1fr auto;gap:4px 12px;margin:0 0 14px}.rij strong{font-variant-numeric:tabular-nums}
+.balk{grid-column:1/-1;height:9px;border-radius:9px;background:#E4DDD0;overflow:hidden}.balk i{display:block;height:100%;background:var(--turq)}.laag .balk i{background:var(--oranje)}
+ol{padding:0;margin:0;list-style:none;counter-reset:n}ol li{counter-increment:n;background:var(--wit);border:1px solid var(--lijn);border-radius:14px;padding:16px 18px 16px 54px;margin:0 0 12px;position:relative}
+ol li:before{content:counter(n);position:absolute;left:18px;top:14px;font-weight:700;font-size:22px;color:#B4530F}ol b{display:block}
+.goed{background:var(--zacht);border-radius:14px;padding:16px 18px}
+.verder{background:var(--wit);border:1px solid var(--lijn);border-radius:18px;padding:22px;margin-top:34px}.verder h2{margin-top:0}
+.tekst{display:block;text-align:center;margin-top:16px;color:var(--turq);font-weight:600}
+.kop{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 20px;background:#fff;border-bottom:1px solid var(--lijn)}
+.kop a{color:var(--grijs);text-decoration:none;font-size:15px;padding:8px 5px}.kop a.merk{color:var(--turq);font-weight:700;letter-spacing:.14em;padding-left:0}.kop a[aria-current]{color:var(--tekst);font-weight:700;text-decoration:underline;text-underline-offset:4px}
+.fout{background:#FDEBDD;border-radius:12px;padding:14px 16px;margin:18px 0 0}ol li,.cijfer span,.goed{overflow-wrap:anywhere}@media(max-width:360px){.cijfer b{font-size:64px}.kop a{padding:8px 3px}}@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></head><body>
+<header class="kop"><a class="merk" href="https://nocturoapps.com">NOCTURO</a><nav>{% for l in langs %}<a href="/websitecijfer?taal={{ l }}"{% if l == lang %} aria-current="true"{% endif %}>{{ l|upper }}</a>{% endfor %}</nav></header>
+<main>
+{% if stand == 'start' %}
+<h1>{{ X.titel }}</h1><p class="grijs">{{ X.intro }}</p>
+{% if fout %}<p class="fout" role="alert">{{ X[fout] }}</p>{% endif %}
+<form method="post" action="/websitecijfer"><label for="u">{{ X.label }}</label>
+<input id="u" name="url" required maxlength="400" inputmode="url" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="www." value="{{ url or '' }}">
+<button class="knop">{{ X.knop }}</button></form><p class="klein">{{ X.gratis }} {{ X.uitleg }}</p>
+{% elif stand == 'bezig' %}
+<section id="bezig" aria-live="polite"><h1>{{ X.bezig }}</h1><p>{{ X.stap1 }}</p><p>{{ X.stap2 }}</p><p>{{ X.stap3 }}</p><p>{{ X.stap4 }}</p></section><p class="klein">{{ X.duurt }}</p>
+<noscript><meta http-equiv="refresh" content="6"></noscript>
+<script>
+document.querySelectorAll('#bezig p').forEach(function(p,i){setTimeout(function(){p.classList.add('aan')},200+i*4000)});
+(function kijk(){setTimeout(function(){fetch(location.pathname+'/stand').then(function(r){return r.json()}).then(function(d){d.bezig?kijk():location.reload()}).catch(kijk)},2500)})();
+</script>
+{% else %}
+<p class="klein">{{ host }}</p>
+<div class="cijfer"><b{% if r.eind >= 6 %} style="color:var(--turq)"{% endif %}>{{ eind }}</b><span>{{ r.oordeel }}</span></div>
+<h2>{{ X.zo }}</h2>
+{% for k in onderdelen %}<div class="rij{% if r.cijfers[k] < 6 %} laag{% endif %}"><span>{{ X[k] }}</span><strong>{{ r.cijfers[k] }}</strong><div class="balk"><i style="width:{{ r.cijfers[k] * 10 }}%"></i></div></div>{% endfor %}
+<p class="klein">{{ X.uitleg }}</p>
+<h2>{{ X.beter if r.eind >= 7 else X.kosten }}</h2>
+<ol>{% for p in r.punten %}<li><b>{{ p.titel }}</b>{{ p.uitleg }}</li>{% endfor %}</ol>
+<p class="goed"><b>{{ X.goed }}</b> {{ r.goed }}</p>
+<section class="verder" id="websitecijfer"><h2>{{ X.verder }}</h2><p>{{ X.verder_t }}</p>
+<a class="knop" href="/aanmelden">{{ X.proef }}</a><a class="tekst" href="{{ les }}">{{ X.les }}</a></section>
+<a class="tekst" href="/websitecijfer">{{ X.nog }}</a>
+{% endif %}
+</main><script src="/static/cookie.js" defer></script></body></html>

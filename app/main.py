@@ -28,6 +28,7 @@ from . import kantoor as K
 from . import logboek as LB
 from . import plaatser as PL
 from . import cijfers as CF
+from . import websitecijfer as WG
 from .seed import DEMO_EMAIL, ensure_demo
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -292,6 +293,10 @@ def set_lang(code: str, request: Request, db=Depends(get_db)):
         elif c and c.is_demo:
             request.session["demo_lang"] = code
     return go(request.headers.get("referer") or "/")
+
+
+# ---------- gratis websitecijfer (zonder account) ----------
+app.include_router(WG.router)
 
 
 # ---------- inloggen ----------

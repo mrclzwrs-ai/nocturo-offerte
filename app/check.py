@@ -92,11 +92,11 @@ def _veilig(url: str) -> bool:
     """Geen interne adressen ophalen."""
     try:
         p = urlparse(url)
-        if p.scheme not in ("http", "https") or not p.hostname:
+        if p.scheme not in ("http", "https") or not p.hostname or p.port not in (None, 80, 443):
             return False
         for info in socket.getaddrinfo(p.hostname, None):
             ip = ipaddress.ip_address(info[4][0])
-            if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved:
+            if not ip.is_global or ip.is_multicast or ip.is_reserved:
                 return False
         return True
     except Exception:
@@ -104,15 +104,19 @@ def _veilig(url: str) -> bool:
 
 
 def _haal(url: str):
-    if not _veilig(url):
-        return None, url
-    r = requests.get(url, headers=HEADERS, timeout=15, stream=True, allow_redirects=True)
-    if not _veilig(r.url):
-        return None, r.url
-    data = r.raw.read(MAX_BYTES, decode_content=True)
-    if "html" not in (r.headers.get("content-type") or "html"):
-        return None, r.url
-    return data.decode(r.encoding or "utf-8", errors="replace"), r.url
+    """Haalt een pagina op. Elke doorverwijzing wordt eerst nagekeken, zodat niemand ons naar een intern adres stuurt."""
+    for _ in range(6):
+        if not _veilig(url):
+            return None, url
+        with requests.get(url, headers=HEADERS, timeout=15, stream=True, allow_redirects=False) as r:
+            if r.is_redirect:
+                url = urljoin(url, r.headers["location"])
+                continue
+            if r.status_code >= 400 or "html" not in (r.headers.get("content-type") or "html"):
+                return None, url
+            data = r.raw.read(MAX_BYTES, decode_content=True)
+            return data.decode(r.encoding or "utf-8", errors="replace"), url
+    return None, url
 
 
 WOORDEN_SUB = ("product", "products", "collections", "shop", "winkel", "assortiment", "over", "about",

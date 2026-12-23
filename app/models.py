@@ -315,6 +315,20 @@ class WebsiteCheck(Base):
     created_at = Column(DateTime, default=datetime.utcnow)
 
 
+class WebsiteCijfer(Base):
+    """Gratis websitecijfer voor bezoekers zonder account (de voordeur van het kantoor)."""
+    __tablename__ = "nocturo_websitecijfer"
+    id = Column(Integer, primary_key=True)
+    token = Column(String(40), unique=True, nullable=False)
+    url = Column(String(500), default="")
+    host = Column(String(255), default="", index=True)
+    lang = Column(String(5), default="nl")
+    status = Column(String(20), default="bezig")  # bezig / klaar / mislukt
+    result_json = Column(Text, default="")
+    error = Column(Text, default="")
+    created_at = Column(DateTime, default=datetime.utcnow, index=True)
+
+
 SA_KOLOMMEN = (("variant", "VARCHAR(5) DEFAULT ''"), ("taal", "VARCHAR(5) DEFAULT ''"),
                ("bericht_id", "VARCHAR(255) DEFAULT ''"), ("herinnerd_op", "TIMESTAMP"))
 
